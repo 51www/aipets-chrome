@@ -3,6 +3,7 @@
   "taskId": "workbuddy-1796500000-a1b2c3d4",
   "source": "workbuddy",
   "state": "running",
+  "label": "伙伴",
   "title": "当前任务标题",
   "message": "正在生成单元测试",
   "progress": 0.4,

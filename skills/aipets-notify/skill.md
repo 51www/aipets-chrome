@@ -124,6 +124,7 @@ Content-Type: application/json; charset=utf-8
   "taskId": "workbuddy-1796500000-a1b2c3d4",
   "source": "workbuddy",
   "state": "running",
+  "label": "伙伴",
   "title": "当前任务标题",
   "message": "正在生成单元测试",
   "progress": 0.4,
@@ -137,6 +138,14 @@ Content-Type: application/json; charset=utf-8
 - `workbuddy`
 - `cursor`
 - `other`
+
+### `label`：谁在调用（强烈建议传）
+
+多个智能体同时用这个桥时，`source` 只到“哪个客户端”，分不清是哪个分身。`label` 是显示在宠物头顶的 3~5 字短名，在 `waiting`、`success`、`error` 三种状态下出现：
+
+- 不传时按 source 自动映射：`doubao`→豆包、`workbuddy`→伙伴、`codebuddy`→CodeBuddy、`cursor`→Cursor、`claude`→Claude、`other`→其他。
+- 同一客户端跑多个智能体时，各自给不同的 label，如「豆包甲」「豆包乙」「代码审」；中文最多 5 个字，纯英文最多 10 个字符，超出截断。
+- 脚本对应参数是 `--label`。
 
 ## 请求体编码（跨平台）
 
@@ -200,3 +209,14 @@ Content-Type: application/json; charset=utf-8
 - token 错误时本机桥返回 `401`。
 - 扩展未连接时，本机桥会缓存最近 20 条事件，扩展重连后补发。
 - 请求体必须是 UTF-8 字节，否则 `title`/`message` 里的中文会显示为 `?????`。各系统/客户端的具体做法见上方「请求体编码（跨平台）」。
+
+## 本机脚本（安装副本补充）
+
+本机已装好推送脚本，路径固定，直接调用即可：
+
+```powershell
+python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" --state running --title "任务标题" --message "说明" --task-id-file "$env:USERPROFILE\.aipets\current_task"
+```
+
+参数：`--state`、`--title`、`--message`、`--label`（3~5 字来源名，如「豆包」「伙伴」）、`--progress 0~1`（仅 running 有意义）、`--source`、`--task-id`、`--task-id-file`、`--port`、`--token`、`--dry-run`。
+退出码：`0` 成功，`1` 参数错误，`2` token 无效（401），`3` 本机桥连不上。

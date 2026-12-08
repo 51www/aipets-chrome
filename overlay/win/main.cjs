@@ -23,6 +23,7 @@ let win = null;
 let tray = null;
 let loaded = false;
 let pendingState = 'idle';
+let pendingLabel = '';
 let clickThrough = false;
 
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -111,7 +112,7 @@ function createWindow() {
 
   win.webContents.on('did-finish-load', () => {
     loaded = true;
-    if (!readStateFile()) applyState(pendingState);
+    if (!readStateFile()) applyState(pendingState, pendingLabel);
   });
 
   win.once('ready-to-show', () => {
@@ -129,12 +130,17 @@ function createWindow() {
   });
 }
 
-function applyState(state) {
+function applyState(state, label) {
   const next = VALID_STATES.has(state) ? state : 'idle';
   pendingState = next;
+  pendingLabel = typeof label === 'string' ? label : '';
   if (!win || win.isDestroyed() || !loaded) return;
   win.webContents
-    .executeJavaScript(`window.setPetState && window.setPetState(${JSON.stringify(next)})`)
+    .executeJavaScript(
+      `window.setPetState && window.setPetState(${JSON.stringify(next)}, { label: ${JSON.stringify(
+        pendingLabel
+      )} })`
+    )
     .catch(() => {});
 }
 
@@ -152,7 +158,7 @@ function readStateFile() {
       return false;
     }
     lastStateTs = ts;
-    applyState(data.state);
+    applyState(data.state, typeof data.label === 'string' ? data.label : '');
     debugLog('state-file', data.state, ts);
     return true;
   } catch {

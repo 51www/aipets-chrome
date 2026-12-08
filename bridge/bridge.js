@@ -22,6 +22,7 @@ let overlayProcess = null;
 let overlayStartedAt = 0;
 let overlayClosing = false;
 let lastPetState = 'idle';
+let lastPetLabel = '';
 const eventQueue = [];
 
 const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extension://'));
@@ -96,11 +97,13 @@ function getOverlayCommand() {
   return { command: deployed, args: [] };
 }
 
-function writeOverlayState(state) {
+function writeOverlayState(state, label) {
   try {
     fs.mkdirSync(path.dirname(OVERLAY_STATE_FILE), { recursive: true });
     const tmp = `${OVERLAY_STATE_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ state, ts: Date.now() }), 'utf8');
+    const payload = { state, ts: Date.now() };
+    if (label) payload.label = String(label).slice(0, 12);
+    fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
     fs.renameSync(tmp, OVERLAY_STATE_FILE);
   } catch (error) {
     log(`写入悬浮宠物状态失败：${error.message}`);
@@ -109,7 +112,7 @@ function writeOverlayState(state) {
 
 function sendOverlay(message) {
   if (message?.type === 'state' && typeof message.state === 'string') {
-    writeOverlayState(message.state);
+    writeOverlayState(message.state, message.label);
   }
   if (!overlayProcess?.stdin?.writable) return false;
   try {
@@ -150,7 +153,7 @@ async function startOverlay() {
 
   // 已有手动启动的悬浮窗（心跳新鲜）就直接复用，避免拉起第二个实例
   if (overlayIsAlive()) {
-    sendOverlay({ type: 'state', state: lastPetState });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
     log('检测到已运行的悬浮宠物，直接复用');
     return true;
   }
@@ -190,7 +193,7 @@ async function startOverlay() {
       return false;
     }
 
-    sendOverlay({ type: 'state', state: lastPetState });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
     log('悬浮宠物已启动');
     return true;
   } catch (error) {
@@ -268,6 +271,9 @@ async function handleNativeMessage(message) {
       if (typeof message.state === 'string' && message.state) {
         lastPetState = message.state;
       }
+      if (typeof message.label === 'string') {
+        lastPetLabel = message.label;
+      }
       const opened = await startOverlay();
       sendToExtension({
         type: 'PET_STATUS',
@@ -283,7 +289,8 @@ async function handleNativeMessage(message) {
     case 'PET_STATE':
       if (typeof message.state === 'string' && message.state) {
         lastPetState = message.state;
-        sendOverlay({ type: 'state', state: lastPetState });
+        if (typeof message.label === 'string') lastPetLabel = message.label;
+        sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
       }
       break;
     case 'STOP':
@@ -405,7 +412,8 @@ async function handleRequest(request, response) {
 
   queueEvent(event);
   lastPetState = event.state;
-  sendOverlay({ type: 'state', state: event.state });
+  lastPetLabel = event.label || '';
+  sendOverlay({ type: 'state', state: event.state, label: lastPetLabel });
   const delivered = sendToExtension({ type: 'TASK_EVENT', payload: event });
   sendJson(response, 200, {
     ok: true,

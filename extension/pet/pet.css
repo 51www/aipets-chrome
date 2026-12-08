@@ -1057,6 +1057,35 @@ body[data-state="waiting"] .mark {
   z-index: 7;
 }
 
+/* 来源标签：只有 waiting / success / error 时出现，告诉用户是谁在调用 */
+.source-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  padding: 2px 8px 3px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid var(--state-soft);
+  color: var(--state-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(122, 84, 58, 0.14);
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.9);
+  transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+    color 0.3s ease, border-color 0.3s ease;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.source-tag.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
 /* ---------- keyframes ---------- */
 
 @keyframes breathe {

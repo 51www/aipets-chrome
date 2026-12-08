@@ -2,6 +2,16 @@ import crypto from 'node:crypto';
 
 export const SUPPORTED_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
 
+// 宠物头顶标签用：默认按 source 给一个 3~5 字以内的短名，调用方也可以用 label 覆盖
+const SOURCE_LABELS = {
+  doubao: '豆包',
+  workbuddy: '伙伴',
+  codebuddy: 'CodeBuddy',
+  cursor: 'Cursor',
+  claude: 'Claude',
+  other: '其他'
+};
+
 function cleanString(value, fallback, maxLength = 300) {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
@@ -47,12 +57,14 @@ export function normalizeEvent(input) {
   const message = cleanString(input.message, defaultMessage(state), 500);
   const level = input.level === 'urgent' ? 'urgent' : 'normal';
   const progress = Number(input.progress);
+  const label = cleanString(input.label, '', 12) || SOURCE_LABELS[source] || '';
 
   return {
     token,
     taskId,
     source,
     state,
+    label,
     title,
     message,
     progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : null,

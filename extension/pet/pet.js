@@ -53,6 +53,24 @@ function setCaption(state) {
 
 const chromeApi = typeof chrome !== 'undefined' && chrome?.runtime?.id ? chrome : null;
 
+/* 来源标签：等待 / 成功 / 失败时显示 3~5 个字，标出是哪个智能体在调用 */
+const sourceTagEl = document.querySelector('#sourceTag');
+const SOURCE_TAG_STATES = new Set(['waiting', 'success', 'error']);
+
+function setSourceTag(state, label) {
+  if (!sourceTagEl) return;
+  const raw = (label || '').trim();
+  // 中文按 5 个字收，纯英文/数字放宽到 10 个字符，避免 "Cursor" 被截成 "Curso"
+  const limit = /^[\x20-\x7e]+$/.test(raw) ? 10 : 5;
+  const text = raw.slice(0, limit);
+  if (!text || !SOURCE_TAG_STATES.has(state)) {
+    sourceTagEl.classList.remove('show');
+    return;
+  }
+  sourceTagEl.textContent = text;
+  sourceTagEl.classList.add('show');
+}
+
 function send(message) {
   if (!chromeApi) return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -71,7 +89,7 @@ let state = 'idle';
 let successTimer = null;
 let holdState = false;
 
-function setState(next) {
+function setState(next, options = {}) {
   state = STATE_COPY[next] ? next : 'idle';
   if (successTimer) {
     clearTimeout(successTimer);
@@ -81,6 +99,7 @@ function setState(next) {
   document.body.dataset.state = state;
   if (sign) sign.textContent = STATE_COPY[state].sign;
   setCaption(state);
+  setSourceTag(state, typeof options?.label === 'string' ? options.label : '');
 
   fx.setMode(state === 'success' ? 'fireworks' : state === 'running' ? 'dust' : null);
 
@@ -301,7 +320,7 @@ async function load() {
   }
 
   if (statusResponse?.ok) {
-    setState(statusResponse.state);
+    setState(statusResponse.state, { label: statusResponse.label });
     if (connectionText) connectionText.textContent = statusResponse.connected ? '已连接' : '未连接';
   }
 }
@@ -314,11 +333,11 @@ closeButton?.addEventListener('click', async () => {
 if (chromeApi) {
   chromeApi.runtime.onMessage.addListener((message) => {
     if (message?.type === 'PET_STATE') {
-      setState(message.state);
+      setState(message.state, { label: message.label });
     }
 
     if (message?.type === 'STATE_UPDATED' && message.task?.state) {
-      setState(message.task.state);
+      setState(message.task.state, { label: message.task.label });
     }
 
     if (message?.type === 'CONNECTION_CHANGED' && connectionText) {

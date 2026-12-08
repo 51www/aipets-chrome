@@ -1,3 +1,7 @@
+---
+name: aipets-notify
+description: Notify the local "噼里啪啦 / aipets" Chrome extension about AI task status by POSTing to the local bridge at http://127.0.0.1:8766/notify. Trigger automatically whenever this skill is referenced or loaded by a project (via config, @-mention, or project rules), without waiting for an explicit user request. Also use when the user asks to notify 噼里啪啦/aipets, or when reporting task state transitions (idle/thinking/running/waiting/success/error) from Doubao, WorkBuddy, Cursor, or similar clients.
+---
 # Skill：噼里啪啦通知
 
 ## 用途
@@ -109,7 +113,7 @@ POST http://127.0.0.1:8766/notify
 请求头：
 
 ```text
-Content-Type: application/json
+Content-Type: application/json; charset=utf-8
 ```
 
 ## 请求模板
@@ -134,6 +138,32 @@ Content-Type: application/json
 - `cursor`
 - `other`
 
+## 请求体编码（跨平台）
+
+本机桥按 UTF-8 解析请求体（`bridge.js` 中 `body.toString('utf8')`），所以**必须保证发出去的 body 字节是 UTF-8**。中文变成 `?????` 只发生在一种情况：客户端把 JSON 字符串按系统默认编码转成了字节（Windows 中文系统默认 `gb2312`/GBK），而桥用 UTF-8 解码。
+
+按客户端环境选择写法：
+
+- **Node.js / Bun / Deno**：`fetch(url, { method:'POST', headers:{'Content-Type':'application/json; charset=utf-8'}, body: JSON.stringify(payload) })`——JS 字符串按 UTF-8 编码，安全。
+- **Python 3**：`requests.post(url, json=payload)`；手写时用 `json.dumps(payload, ensure_ascii=False).encode('utf-8')`。
+- **PowerShell 7+（`pwsh`）和 Windows PowerShell 5.1（`powershell.exe`）**：先把 JSON 转成 UTF-8 字节再发：
+
+  ```powershell
+  $body = @{ token='...'; taskId='...'; source='codebuddy'; state='success'; title='中文标题'; message='中文内容' } | ConvertTo-Json -Compress
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+  Invoke-RestMethod -Uri 'http://127.0.0.1:8766/notify' -Method Post -Body $bytes -ContentType 'application/json; charset=utf-8'
+  ```
+
+  5.1 默认 `gb2312`，直接传字符串必乱码；7+ 虽默认 UTF-8，显式转字节最稳。
+- **curl / bash / macOS / Linux**：把 JSON 存成 UTF-8 文件再 `curl --data-binary @payload.json -H 'Content-Type: application/json; charset=utf-8' http://127.0.0.1:8766/notify`；避免在命令行直接拼中文（Windows `cmd` 会用 GBK）。
+
+**兜底方案：`\uXXXX` 全 ASCII**。JSON 允许把任意非 ASCII 字符写成 `\uXXXX`，整个请求体变成纯 ASCII，任何系统、任何编码都不会乱。生成方式：Python `json.dumps(payload)` 默认 `ensure_ascii=True` 就会输出 `\uXXXX`；JS 可对 `JSON.stringify` 结果做正则替换。
+
+特别注意：
+
+- Windows PowerShell 5.1 的 `ConvertTo-Json` **不支持** `-EscapeHandling EscapeNonAscii`，那是 PS 6+ 才有的参数；改用显式 UTF-8 字节或上面的 `\uXXXX` 兜底。
+- 不要依赖系统默认编码、终端 locale 或 `Content-Type` 的 charset 来「自动修正」字节——charset 只是声明，真正决定字节的是客户端的编码方式。
+
 ## Skill 指令建议
 
 如果客户端支持自定义 skill 指令，可以使用下面这段：
@@ -153,7 +183,7 @@ Content-Type: application/json
 3. 同一任务开始时生成一次 taskId，格式为 <source>-<秒级时间戳>-<8位随机字符串>，后续状态更新复用这个 taskId。
 4. 根据当前客户端设置 source，例如 doubao 或 workbuddy。
 5. 生成本次请求 JSON，字段包括 token、taskId、source、state、title、message、ts。
-6. 向 http://127.0.0.1:8766/notify 发起 POST 请求。
+6. 向 http://127.0.0.1:8766/notify 发起 POST 请求，确保 body 是 UTF-8 字节（见「请求体编码（跨平台）」）；拿不准时用 \uXXXX 转义让请求体全 ASCII。
 7. 不要监听任务状态，不要读取窗口标题，不要读取剪贴板。
 8. 请求完成后，用一句话告诉用户通知结果。
 ```
@@ -167,7 +197,6 @@ Content-Type: application/json
 
 ## 注意事项
 
-- 本机桥必须先通过 Chrome 扩展启动。
-- 端口默认 `8766`。
-- Token 错误时本机桥会返回 `401`。
+- token 错误时本机桥返回 `401`。
 - 扩展未连接时，本机桥会缓存最近 20 条事件，扩展重连后补发。
+- 请求体必须是 UTF-8 字节，否则 `title`/`message` 里的中文会显示为 `?????`。各系统/客户端的具体做法见上方「请求体编码（跨平台）」。

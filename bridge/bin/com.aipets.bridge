@@ -1,0 +1,10 @@
+#!/bin/sh
+LOG="/Users/apple/.aipets/native-host.log"
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
+{
+  printf '[%s] wrapper launched\n' "$(date)"
+  printf 'HOME=%s\n' "$HOME"
+  printf 'PATH=%s\n' "$PATH"
+  printf 'PWD=%s\n' "$(pwd)"
+} >> "$LOG" 2>/dev/null
+exec "/usr/local/bin/node" "/Users/apple/Documents/www/aipets-chrome/bridge/bridge.js" "$@" 2>> "$LOG"

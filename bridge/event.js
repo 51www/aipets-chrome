@@ -1,0 +1,71 @@
+import crypto from 'node:crypto';
+
+export const SUPPORTED_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
+
+function cleanString(value, fallback, maxLength = 300) {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  return trimmed.slice(0, maxLength);
+}
+
+function cleanSource(value) {
+  const source = cleanString(value, 'unknown', 64).toLowerCase();
+  return source.replace(/[^a-z0-9_-]/g, '') || 'unknown';
+}
+
+function normalizeTs(value) {
+  const now = Math.floor(Date.now() / 1000);
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return now;
+  if (numeric > 1e12) return Math.floor(numeric / 1000);
+  return Math.floor(numeric);
+}
+
+export function normalizeEvent(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('请求体必须是 JSON 对象');
+  }
+
+  const state = cleanString(input.state, '', 20);
+  if (!SUPPORTED_STATES.has(state)) {
+    throw new Error(`state 只支持 idle、thinking、running、waiting、success、error，收到：${state || '空'}`);
+  }
+
+  const token = cleanString(input.token, '', 300);
+  if (!token) {
+    throw new Error('缺少 token');
+  }
+
+  const source = cleanSource(input.source);
+  const taskId = cleanString(
+    input.taskId,
+    `${source}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
+    120
+  );
+  const title = cleanString(input.title, '未命名任务', 160);
+  const message = cleanString(input.message, defaultMessage(state), 500);
+  const level = input.level === 'urgent' ? 'urgent' : 'normal';
+  const progress = Number(input.progress);
+
+  return {
+    token,
+    taskId,
+    source,
+    state,
+    title,
+    message,
+    progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : null,
+    level,
+    ts: normalizeTs(input.ts)
+  };
+}
+
+function defaultMessage(state) {
+  if (state === 'idle') return '任务已空闲';
+  if (state === 'thinking') return '任务正在思考';
+  if (state === 'running') return '任务正在执行';
+  if (state === 'waiting') return '任务需要你确认';
+  if (state === 'success') return '任务已完成';
+  return '任务失败';
+}

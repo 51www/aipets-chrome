@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>宠物状态预览</title>
+  <style>
+    :root { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body { margin: 0; padding: 18px; background: #f4ece3; color: #3d3029; }
+    h1 { font-size: 15px; margin: 0 0 14px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 200px); gap: 14px; }
+    figure { margin: 0; }
+    iframe { width: 200px; height: 280px; border: 0; border-radius: 14px; box-shadow: 0 10px 24px rgba(122, 84, 58, 0.18); background: #fff; }
+    figcaption { font-size: 12px; text-align: center; margin-top: 6px; color: #6b584d; }
+  </style>
+</head>
+<body>
+  <h1>宠物状态预览（每格独立渲染）</h1>
+  <div class="grid">
+    <figure><iframe src="pet.html?state=idle"></iframe><figcaption>idle 待机</figcaption></figure>
+    <figure><iframe src="pet.html?state=thinking"></iframe><figcaption>thinking 思考</figcaption></figure>
+    <figure><iframe src="pet.html?state=running"></iframe><figcaption>running 工作</figcaption></figure>
+    <figure><iframe src="pet.html?state=waiting"></iframe><figcaption>waiting 等待</figcaption></figure>
+    <figure><iframe src="pet.html?state=success"></iframe><figcaption>success 成功</figcaption></figure>
+    <figure><iframe src="pet.html?state=error"></iframe><figcaption>error 失败</figcaption></figure>
+  </div>
+</body>
+</html>

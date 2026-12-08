@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>噼里啪啦</title>
+  <link rel="stylesheet" href="../styles/common.css" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="app">
+    <section class="header">
+      <div class="brand">
+        <div class="brand-mark">PLP</div>
+        <div>
+          <h1>噼里啪啦</h1>
+          <p>AI 任务状态伴侣</p>
+        </div>
+      </div>
+      <span id="connectionStatus" class="status off">未连接</span>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>本机桥</span>
+      </div>
+      <p id="bridgeHint" class="hint">点击启动后，Chrome 会拉起本机桥并连接扩展。</p>
+      <div class="actions">
+        <button id="toggleBridge" class="primary">启动本机桥</button>
+      </div>
+      <div id="errorBox" class="error" hidden></div>
+      <button id="guideToggle" class="guide-toggle" type="button">首次使用？查看安装引导</button>
+      <div id="setupGuide" class="guide" hidden>
+        <p class="guide-title">按 3 步完成连接：</p>
+        <div class="guide-row">
+          <span>1. 复制当前扩展 ID</span>
+          <div class="guide-line">
+            <code id="extensionId">读取中…</code>
+            <button id="copyExtensionId" class="ghost mini" type="button">复制</button>
+          </div>
+        </div>
+        <div class="guide-row">
+          <span>2. 在项目目录运行安装命令</span>
+          <div class="guide-line">
+            <code id="installCommand">npm run install:host -- &lt;扩展ID&gt;</code>
+            <button id="copyInstallCommand" class="ghost mini" type="button">复制</button>
+          </div>
+        </div>
+        <div class="guide-row">
+          <span>3. 重启 Chrome，再回到这里点击「启动本机桥」。</span>
+        </div>
+        <p class="guide-note">Windows 会自动注册原生消息主机；macOS/Linux 无需额外配置。若仍失败，请确认 Chrome 已重启且项目路径未变动。</p>
+      </div>
+    </section>
+
+    <section class="card token-card">
+      <div class="token-row">
+        <span class="token-label">访问令牌</span>
+        <input id="tokenValue" type="text" readonly placeholder="连接后自动同步" />
+        <button id="copyToken" class="ghost">复制</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>快捷操作</span>
+      </div>
+      <div class="actions">
+        <button id="openPet" class="primary">打开噼里啪啦</button>
+        <button id="testNotification">测试提醒</button>
+        <button id="openHistory">历史</button>
+      </div>
+      <p id="stateSummary" class="hint">当前没有待处理任务。</p>
+    </section>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

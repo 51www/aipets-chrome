@@ -1,0 +1,476 @@
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ensureConfig, getConfigMeta, log, readConfig, writeConfig } from './config.js';
+import { normalizeEvent } from './event.js';
+import { createNativeMessaging } from './native-messaging.js';
+
+const VERSION = '0.1.0';
+const MAX_BODY_BYTES = 64 * 1024;
+const EVENT_QUEUE_LIMIT = 20;
+
+let config = ensureConfig();
+let server = null;
+let connected = false;
+let pendingServerError = '';
+let overlayProcess = null;
+let overlayStartedAt = 0;
+let overlayClosing = false;
+let lastPetState = 'idle';
+const eventQueue = [];
+
+const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extension://'));
+// Windows 下 Electron 悬浮窗读不到父进程的 stdin，状态通过这个小文件传递
+const OVERLAY_STATE_FILE = path.join(os.homedir(), '.aipets', 'overlay-state.json');
+const OVERLAY_ALIVE_FILE = path.join(os.homedir(), '.aipets', 'overlay-alive.json');
+const nativeMessaging = nativeHostMode
+  ? createNativeMessaging({
+    onMessage: handleNativeMessage,
+    onDisconnect: () => {
+      connected = false;
+      log('Chrome 扩展连接已断开，准备退出本机桥');
+      setTimeout(shutdown, 200);
+    }
+  })
+  : { send: () => false };
+
+function configMessage() {
+  return {
+    type: 'CONFIG',
+    version: VERSION,
+    config: {
+      token: config.token,
+      port: config.port,
+      configPath: getConfigMeta().configPath
+    }
+  };
+}
+
+function sendToExtension(message) {
+  if (!connected) return false;
+  try {
+    nativeMessaging.send(message);
+    return true;
+  } catch (error) {
+    connected = false;
+    log(`发送消息失败：${error.message}`);
+    return false;
+  }
+}
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function getOverlayCommand() {
+  const exeName = process.platform === 'win32' ? 'AIPetsOverlay.exe' : 'AIPetsOverlay';
+  const deployed = path.join(os.homedir(), '.aipets', 'runtime', 'overlay', exeName);
+  if (fs.existsSync(deployed)) return { command: deployed, args: [] };
+
+  // 开发态：macOS 用 Electron 壳，Windows 用 electron.exe（安装脚本会把仓库路径写进 dev-repo.json）
+  const devElectron = process.platform === 'darwin'
+    ? ['node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron']
+    : process.platform === 'win32'
+      ? ['node_modules', 'electron', 'dist', 'electron.exe']
+      : null;
+
+  if (devElectron) {
+    const candidates = [ROOT];
+    try {
+      const dev = JSON.parse(fs.readFileSync(path.join(ROOT, 'overlay', 'dev-repo.json'), 'utf8'));
+      if (dev?.repo) candidates.push(dev.repo);
+    } catch {
+    }
+    for (const base of candidates) {
+      const electron = path.join(base, ...devElectron);
+      const appDir = path.join(base, 'overlay', 'win');
+      if (fs.existsSync(electron) && fs.existsSync(appDir)) {
+        return { command: electron, args: [appDir] };
+      }
+    }
+  }
+
+  return { command: deployed, args: [] };
+}
+
+function writeOverlayState(state) {
+  try {
+    fs.mkdirSync(path.dirname(OVERLAY_STATE_FILE), { recursive: true });
+    const tmp = `${OVERLAY_STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ state, ts: Date.now() }), 'utf8');
+    fs.renameSync(tmp, OVERLAY_STATE_FILE);
+  } catch (error) {
+    log(`写入悬浮宠物状态失败：${error.message}`);
+  }
+}
+
+function sendOverlay(message) {
+  if (message?.type === 'state' && typeof message.state === 'string') {
+    writeOverlayState(message.state);
+  }
+  if (!overlayProcess?.stdin?.writable) return false;
+  try {
+    overlayProcess.stdin.write(`${JSON.stringify(message)}\n`);
+    return true;
+  } catch (error) {
+    log(`发送悬浮宠物消息失败：${error.message}`);
+    return false;
+  }
+}
+
+function waitForSpawn(child, timeout) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(true), timeout);
+    child.once('spawn', () => finish(true));
+    child.once('error', () => finish(false));
+  });
+}
+
+function overlayIsAlive() {
+  try {
+    const data = JSON.parse(fs.readFileSync(OVERLAY_ALIVE_FILE, 'utf8'));
+    return Number(data?.ts) > Date.now() - 6000;
+  } catch {
+    return false;
+  }
+}
+
+async function startOverlay() {
+  if (overlayProcess && !overlayProcess.killed) return true;
+
+  // 已有手动启动的悬浮窗（心跳新鲜）就直接复用，避免拉起第二个实例
+  if (overlayIsAlive()) {
+    sendOverlay({ type: 'state', state: lastPetState });
+    log('检测到已运行的悬浮宠物，直接复用');
+    return true;
+  }
+
+  const { command, args } = getOverlayCommand();
+  if (!fs.existsSync(command)) {
+    log(`悬浮宠物程序不存在：${command}`);
+    return false;
+  }
+
+  try {
+    overlayClosing = false;
+    overlayStartedAt = Date.now();
+    const child = spawn(command, args, {
+      stdio: ['pipe', 'ignore', 'inherit'],
+      env: { ...process.env }
+    });
+    overlayProcess = child;
+    child.on('error', (error) => {
+      log(`悬浮宠物启动失败：${error.message}`);
+      if (overlayProcess === child) overlayProcess = null;
+    });
+    child.on('exit', (code, signal) => {
+      log(`悬浮宠物已退出：${code ?? signal ?? 'unknown'}`);
+      if (overlayProcess === child) overlayProcess = null;
+      // 刚启动就退出，说明没跑起来，通知扩展回退到内置宠物窗口
+      if (!overlayClosing && Date.now() - overlayStartedAt < 6000) {
+        sendToExtension({ type: 'PET_STATUS', open: false, error: '悬浮宠物启动失败，请查看本机桥日志' });
+      }
+    });
+    child.stdin.on('error', () => {});
+
+    const spawned = await waitForSpawn(child, 2500);
+    if (!spawned) {
+      overlayProcess = null;
+      return false;
+    }
+
+    sendOverlay({ type: 'state', state: lastPetState });
+    log('悬浮宠物已启动');
+    return true;
+  } catch (error) {
+    log(`悬浮宠物启动异常：${error.message}`);
+    overlayProcess = null;
+    return false;
+  }
+}
+
+function stopOverlay() {
+  if (!overlayProcess) {
+    // 复用的手动实例：按心跳里的 pid 关掉
+    try {
+      const data = JSON.parse(fs.readFileSync(OVERLAY_ALIVE_FILE, 'utf8'));
+      if (Number(data?.ts) > Date.now() - 6000 && Number(data?.pid)) {
+        process.kill(Number(data.pid));
+        fs.rmSync(OVERLAY_ALIVE_FILE, { force: true });
+        log('已关闭复用中的悬浮宠物');
+      }
+    } catch {
+    }
+    return;
+  }
+  overlayClosing = true;
+  const processToStop = overlayProcess;
+  overlayProcess = null;
+  try {
+    processToStop.stdin.write(`${JSON.stringify({ type: 'close' })}\n`);
+  } catch {
+  }
+  setTimeout(() => {
+    try {
+      processToStop.kill();
+    } catch {
+    }
+  }, 300);
+  log('悬浮宠物已请求关闭');
+}
+
+async function handleNativeMessage(message) {
+  if (!message || typeof message !== 'object') return;
+
+  switch (message.type) {
+    case 'HELLO':
+      connected = true;
+      sendToExtension(configMessage());
+      if (pendingServerError) {
+        sendToExtension({ type: 'ERROR', message: pendingServerError });
+      }
+      flushEventQueue();
+      break;
+    case 'PING':
+      sendToExtension({ type: 'PONG', ts: Date.now() });
+      break;
+    case 'GET_CONFIG':
+      sendToExtension(configMessage());
+      break;
+    case 'SET_CONFIG': {
+      const nextPort = Number(message?.config?.port);
+      if (!Number.isInteger(nextPort) || nextPort <= 0 || nextPort > 65535) {
+        sendToExtension({ type: 'ERROR', message: '端口不合法' });
+        return;
+      }
+
+      const nextConfig = writeConfig({ ...config, port: nextPort });
+      const changed = nextConfig.port !== config.port;
+      config = nextConfig;
+      sendToExtension(configMessage());
+      if (changed) {
+        restartServer();
+      }
+      break;
+    }
+    case 'OPEN_PET': {
+      if (typeof message.state === 'string' && message.state) {
+        lastPetState = message.state;
+      }
+      const opened = await startOverlay();
+      sendToExtension({
+        type: 'PET_STATUS',
+        open: opened,
+        error: opened ? '' : '悬浮宠物程序未安装，请重新执行 Native Host 安装命令'
+      });
+      break;
+    }
+    case 'CLOSE_PET':
+      stopOverlay();
+      sendToExtension({ type: 'PET_STATUS', open: false });
+      break;
+    case 'PET_STATE':
+      if (typeof message.state === 'string' && message.state) {
+        lastPetState = message.state;
+        sendOverlay({ type: 'state', state: lastPetState });
+      }
+      break;
+    case 'STOP':
+      sendToExtension({ type: 'STOPPED' });
+      setTimeout(shutdown, 80);
+      break;
+    default:
+      sendToExtension({ type: 'ERROR', message: `未知消息类型：${message.type || '空'}` });
+  }
+}
+
+function flushEventQueue() {
+  while (eventQueue.length > 0 && connected) {
+    const event = eventQueue.shift();
+    if (!sendToExtension({ type: 'TASK_EVENT', payload: event })) {
+      eventQueue.unshift(event);
+      break;
+    }
+  }
+}
+
+function queueEvent(event) {
+  eventQueue.push(event);
+  while (eventQueue.length > EVENT_QUEUE_LIMIT) {
+    eventQueue.shift();
+  }
+}
+
+function safeTokenEqual(a, b) {
+  const left = Buffer.from(String(a || ''));
+  const right = Buffer.from(String(b || ''));
+  if (left.length !== right.length) return false;
+  return crypto.timingSafeEqual(left, right);
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    let body = Buffer.alloc(0);
+    request.on('data', (chunk) => {
+      body = Buffer.concat([body, chunk]);
+      if (body.length > MAX_BODY_BYTES) {
+        reject(new Error('请求体过大'));
+        request.destroy();
+      }
+    });
+    request.on('end', () => resolve(body.toString('utf8')));
+    request.on('error', reject);
+  });
+}
+
+function sendJson(response, status, body) {
+  const payload = JSON.stringify(body);
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store'
+  });
+  response.end(payload);
+}
+
+function handleOrigin(request, response) {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+
+  const allowed = new Set([`chrome-extension://${request.headers['x-extension-id'] || ''}`]);
+  if (origin.startsWith('chrome-extension://') && !allowed.has(origin)) {
+    sendJson(response, 403, { ok: false, error: 'Origin not allowed' });
+    return false;
+  }
+  if (!origin.startsWith('chrome-extension://')) {
+    sendJson(response, 403, { ok: false, error: 'Origin not allowed' });
+    return false;
+  }
+  return true;
+}
+
+async function handleRequest(request, response) {
+  const url = new URL(request.url || '/', `http://127.0.0.1:${config.port}`);
+  const pathname = url.pathname;
+
+  if (!handleOrigin(request, response)) return;
+
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204, { 'Cache-Control': 'no-store' });
+    response.end();
+    return;
+  }
+
+  if (request.method === 'GET' && pathname === '/health') {
+    sendJson(response, 200, { ok: true, version: VERSION, port: config.port });
+    return;
+  }
+
+  if (request.method !== 'POST' || pathname !== '/notify') {
+    sendJson(response, 404, { ok: false, error: 'Not found' });
+    return;
+  }
+
+  let input;
+  try {
+    input = JSON.parse(await readBody(request));
+  } catch (error) {
+    sendJson(response, 400, { ok: false, error: error.message || '请求体不是合法 JSON' });
+    return;
+  }
+
+  if (!safeTokenEqual(input?.token, config.token)) {
+    sendJson(response, 401, { ok: false, error: 'Token 无效' });
+    return;
+  }
+
+  let event;
+  try {
+    event = normalizeEvent(input);
+  } catch (error) {
+    sendJson(response, 400, { ok: false, error: error.message });
+    return;
+  }
+
+  queueEvent(event);
+  lastPetState = event.state;
+  sendOverlay({ type: 'state', state: event.state });
+  const delivered = sendToExtension({ type: 'TASK_EVENT', payload: event });
+  sendJson(response, 200, {
+    ok: true,
+    taskId: event.taskId,
+    queued: !delivered,
+    state: event.state
+  });
+}
+
+function startServer() {
+  server = http.createServer((request, response) => {
+    handleRequest(request, response).catch((error) => {
+      log(`处理请求失败：${error.stack || error.message}`);
+      if (!response.headersSent) {
+        sendJson(response, 500, { ok: false, error: 'Internal error' });
+      }
+    });
+  });
+
+  server.on('error', (error) => {
+    log(`本机桥服务错误：${error.message}`);
+    const detail = error?.code === 'EADDRINUSE'
+      ? `端口 ${config.port} 已被占用，请编辑 ~/.aipets/config.json 更换端口后重新启动本机桥。`
+      : error.message;
+    pendingServerError = detail;
+    sendToExtension({ type: 'ERROR', message: detail });
+  });
+
+  server.listen(config.port, '127.0.0.1', () => {
+    log(`本机桥已启动：http://127.0.0.1:${config.port}`);
+  });
+}
+
+function restartServer() {
+  if (!server) {
+    startServer();
+    return;
+  }
+
+  server.close(() => {
+    startServer();
+  });
+}
+
+function shutdown() {
+  if (overlayProcess) {
+    try {
+      overlayProcess.stdin.write(`${JSON.stringify({ type: 'close' })}\n`);
+    } catch {
+    }
+    try {
+      overlayProcess.kill();
+    } catch {
+    }
+    overlayProcess = null;
+  }
+
+  if (server) {
+    server.close(() => process.exit(0));
+  } else {
+    process.exit(0);
+  }
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+startServer();
+log(`Native Host 已就绪，配置文件：${getConfigMeta().configPath}`);

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>噼里啪啦</title>
+  <link rel="stylesheet" href="pet.css" />
+</head>
+<body data-state="idle">
+  <main class="pet-window">
+    <header class="pet-header">
+      <div>
+        <strong>噼里啪啦</strong>
+        <span id="connectionText">未连接</span>
+      </div>
+      <button id="closePet" class="close" title="关闭">×</button>
+    </header>
+
+    <section class="stage">
+      <div class="glow"></div>
+      <div class="spark spark-a"></div>
+      <div class="spark spark-b"></div>
+      <div class="spark spark-c"></div>
+
+      <div class="pet">
+        <div class="antenna">
+          <span class="antenna-tip"></span>
+        </div>
+        <div class="ear left"></div>
+        <div class="ear right"></div>
+        <div class="face">
+          <div class="muzzle"></div>
+          <div class="eye left"></div>
+          <div class="eye right"></div>
+          <div class="cheek left"></div>
+          <div class="cheek right"></div>
+          <div class="mouth"></div>
+        </div>
+        <div class="body">
+          <div class="belly"></div>
+        </div>
+        <div class="foot left"></div>
+        <div class="foot right"></div>
+      </div>
+
+      <div id="sign" class="sign">待机中</div>
+    </section>
+  </main>
+  <script type="module" src="pet.js"></script>
+
+<script>
+window.addEventListener('load', () => {
+  const out = [];
+  for (const sel of ['.pet-window','.stage','.glow','.pet','.antenna','.ear.left','.face','.eye.left','.muzzle','.mouth','.body','.belly','.foot.left','.sign']) {
+    const el = document.querySelector(sel);
+    if (!el) { out.push(sel + ': MISSING'); continue; }
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    out.push(sel + ' | ' + [r.x,r.y,r.width,r.height].map(n=>Math.round(n)).join(',') + ' | bg=' + cs.backgroundColor + ' | pos=' + cs.position + ' | z=' + cs.zIndex + ' | disp=' + cs.display);
+  }
+  const p = document.createElement('pre');
+  p.id = 'probe';
+  p.textContent = out.join('\n');
+  document.body.appendChild(p);
+});
+</script>
+</body>
+</html>

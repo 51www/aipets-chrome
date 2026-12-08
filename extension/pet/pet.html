@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>噼里啪啦</title>
+  <link rel="stylesheet" href="pet.css" />
+</head>
+<body data-state="idle" data-skin="default">
+  <main class="pet-window">
+    <header class="pet-header">
+      <div>
+        <strong>噼里啪啦</strong>
+        <span id="connectionText">未连接</span>
+      </div>
+      <button id="closePet" class="close" title="关闭">×</button>
+    </header>
+
+    <section class="stage">
+      <div class="glow"></div>
+
+      <!-- 烟花 / 尘土粒子层 -->
+      <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+
+      <!-- 思考气泡 -->
+      <div class="bubbles" aria-hidden="true">
+        <span class="bub bub-1"></span>
+        <span class="bub bub-2"></span>
+        <span class="bub bub-3"></span>
+      </div>
+
+      <!-- 状态旁白气泡 -->
+      <div class="caption" id="caption" aria-hidden="true">
+        <span id="captionText">让我想想…</span>
+      </div>
+
+      <!-- 状态小标 -->
+      <div class="mark" aria-hidden="true"><span></span></div>
+
+      <div class="pet" id="pet">
+        <svg class="rig" viewBox="0 0 200 200" role="img" aria-label="噼里啪啦">
+          <defs>
+            <radialGradient id="gFur" cx="36%" cy="22%" r="86%">
+              <stop class="fur-1" offset="0%" />
+              <stop class="fur-2" offset="55%" />
+              <stop class="fur-3" offset="100%" />
+            </radialGradient>
+            <radialGradient id="gHead" cx="38%" cy="18%" r="88%">
+              <stop class="fur-1" offset="0%" />
+              <stop class="fur-2" offset="58%" />
+              <stop class="fur-3" offset="100%" />
+            </radialGradient>
+            <linearGradient id="gCream" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fffaf2" />
+              <stop offset="100%" stop-color="#f6e3cd" />
+            </linearGradient>
+            <radialGradient id="gGlow">
+              <stop offset="0%" stop-color="#ffeaa6" stop-opacity="0.9" />
+              <stop offset="55%" stop-color="#ffd45e" stop-opacity="0.4" />
+              <stop offset="100%" stop-color="#ffc93c" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="gHalo" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff6cf" />
+              <stop offset="45%" stop-color="#ffd45e" />
+              <stop offset="100%" stop-color="#eb9f1c" />
+            </linearGradient>
+            <linearGradient id="gHaloOff" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f6ecd8" />
+              <stop offset="55%" stop-color="#e3d2b6" />
+              <stop offset="100%" stop-color="#c8b294" />
+            </linearGradient>
+            <linearGradient id="gHaloDim" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e6dccb" />
+              <stop offset="55%" stop-color="#c9bda9" />
+              <stop offset="100%" stop-color="#a99a86" />
+            </linearGradient>
+            <linearGradient id="gLimb" x1="0" y1="0" x2="0.2" y2="1">
+              <stop class="fur-2" offset="0%" />
+              <stop class="fur-3" offset="100%" />
+            </linearGradient>
+            <radialGradient id="gBlush">
+              <stop offset="0%" stop-color="#f79aa4" stop-opacity="0.8" />
+              <stop offset="100%" stop-color="#f79aa4" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="gTear" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d8f1ff" />
+              <stop offset="100%" stop-color="#79c2ef" />
+            </linearGradient>
+          </defs>
+
+          <ellipse class="shadow" cx="100" cy="188" rx="50" ry="7" />
+
+          <g class="hop">
+            <g class="pose">
+              <g class="breath">
+
+                <!-- 站立腿 -->
+                <g class="legs stand">
+                  <g class="leg left">
+                    <rect x="69" y="155" width="28" height="30" rx="14" />
+                    <ellipse class="toe" cx="88" cy="177" rx="9" ry="5.5" />
+                  </g>
+                  <g class="leg right">
+                    <rect x="103" y="155" width="28" height="30" rx="14" />
+                    <ellipse class="toe" cx="112" cy="177" rx="9" ry="5.5" />
+                  </g>
+                </g>
+
+                <ellipse class="body" cx="100" cy="138" rx="50" ry="45" />
+                <ellipse class="belly" cx="100" cy="150" rx="27" ry="24" />
+
+                <!-- 盘腿 -->
+                <g class="legs sit">
+                  <ellipse class="lap" cx="100" cy="172" rx="40" ry="13" />
+                  <ellipse class="paw left" cx="66" cy="176" rx="11" ry="7.5" />
+                  <ellipse class="paw right" cx="134" cy="176" rx="11" ry="7.5" />
+                </g>
+
+                <!-- 手臂：贴身体两侧，肩点比胸口低一截 -->
+                <g class="arm left">
+                  <g class="limb-wrap" transform="rotate(9 64 118)">
+                    <rect class="limb" x="55" y="116" width="18" height="28" rx="9" />
+                    <circle class="palm" cx="64" cy="149" r="9.4" />
+                    <ellipse class="pad" cx="64" cy="150" rx="4.4" ry="3.2" />
+                  </g>
+                </g>
+                <g class="arm right">
+                  <g class="limb-wrap" transform="rotate(-9 136 118)">
+                    <rect class="limb" x="127" y="116" width="18" height="28" rx="9" />
+                    <circle class="palm" cx="136" cy="149" r="9.4" />
+                    <ellipse class="pad" cx="136" cy="150" rx="4.4" ry="3.2" />
+                  </g>
+                </g>
+
+                <!-- 头 -->
+                <g class="head">
+                  <g class="ears">
+                    <g class="ear left">
+                      <ellipse cx="70" cy="41" rx="12" ry="11" />
+                      <ellipse class="inner" cx="70" cy="42" rx="6.4" ry="5.8" />
+                    </g>
+                    <g class="ear right">
+                      <ellipse cx="130" cy="41" rx="12" ry="11" />
+                      <ellipse class="inner" cx="130" cy="42" rx="6.4" ry="5.8" />
+                    </g>
+                  </g>
+
+                  <path class="head-shape" d="M100 30 C129 30 147 49 149 76 C151 101 133 120 100 120 C67 120 49 101 51 76 C53 49 71 30 100 30 Z" />
+                  <ellipse class="shine" cx="77" cy="53" rx="18" ry="8.5" transform="rotate(-18 77 53)" />
+
+                  <!-- 头顶光环 -->
+                  <g class="halo">
+                    <ellipse class="halo-glow" cx="100" cy="15" rx="30" ry="12" />
+                    <g class="rays">
+                      <path d="M74 9 L68 5.5" />
+                      <path d="M126 9 L132 5.5" />
+                      <path d="M100 2 L100 4.6" />
+                      <path d="M66 18 L71 17" />
+                      <path d="M134 18 L129 17" />
+                    </g>
+                    <ellipse class="halo-ring" cx="100" cy="15" rx="20" ry="6.6" />
+                    <path class="halo-shine" d="M83 12 Q100 6.6 117 12" />
+                  </g>
+
+                  <!-- 五官 -->
+                  <ellipse class="muzzle" cx="100" cy="96" rx="27" ry="19" />
+                  <ellipse class="nose" cx="100" cy="86" rx="6.6" ry="4.6" />
+                  <ellipse class="nose-hi" cx="97.6" cy="84.4" rx="2" ry="1.3" />
+
+                  <g class="mouth mouth-smile">
+                    <path d="M90 97 Q100 106 110 97" />
+                  </g>
+                  <g class="mouth mouth-open">
+                    <ellipse class="m-open" cx="100" cy="101" rx="9.5" ry="7.5" />
+                    <ellipse class="tongue" cx="100" cy="105" rx="5.6" ry="3.6" />
+                  </g>
+                  <g class="mouth mouth-frown">
+                    <path d="M90 104 Q100 95 110 104" />
+                  </g>
+                  <g class="mouth mouth-o">
+                    <ellipse cx="100" cy="101" rx="3.6" ry="4.4" />
+                  </g>
+
+                  <ellipse class="cheek left" cx="63" cy="91" rx="10.5" ry="5.6" />
+                  <ellipse class="cheek right" cx="137" cy="91" rx="10.5" ry="5.6" />
+
+                  <g class="eyes">
+                    <g class="eye-open">
+                      <ellipse class="pupil left" cx="80" cy="69" rx="6.4" ry="7.4" />
+                      <ellipse class="pupil right" cx="120" cy="69" rx="6.4" ry="7.4" />
+                      <circle class="hi" cx="77.8" cy="66.2" r="2.1" />
+                      <circle class="hi" cx="117.8" cy="66.2" r="2.1" />
+                    </g>
+                    <g class="eye-happy">
+                      <path class="lid" d="M73 71 Q80 62 87 71" />
+                      <path class="lid" d="M113 71 Q120 62 127 71" />
+                    </g>
+                    <g class="eye-sad">
+                      <path class="lid" d="M72 65 Q80 73 88 65" />
+                      <path class="lid" d="M112 65 Q120 73 128 65" />
+                    </g>
+                  </g>
+
+                  <g class="brows">
+                    <path d="M72 56 Q79 52 86 55" />
+                    <path d="M114 55 Q121 52 128 56" />
+                  </g>
+
+                  <!-- 眼泪 -->
+                  <g class="tears">
+                    <path class="tear t1" d="M80 78 C84 85 86.5 89 86.5 92.4 C86.5 96.2 83 98 80 98 C77 98 73.5 96.2 73.5 92.4 C73.5 89 76 85 80 78 Z" />
+                    <path class="tear t2" d="M120 78 C124 85 126.5 89 126.5 92.4 C126.5 96.2 123 98 120 98 C117 98 113.5 96.2 113.5 92.4 C113.5 89 116 85 120 78 Z" />
+                  </g>
+
+                  <!-- 汗滴 -->
+                  <g class="sweat">
+                    <path class="drop d1" d="M0 0 C3 6 5.5 9.5 5.5 12.5 C5.5 16 3 18 0 18 C-3 18 -5.5 16 -5.5 12.5 C-5.5 9.5 -3 6 0 0 Z" />
+                    <path class="drop d2" d="M0 0 C3 6 5.5 9.5 5.5 12.5 C5.5 16 3 18 0 18 C-3 18 -5.5 16 -5.5 12.5 C-5.5 9.5 -3 6 0 0 Z" />
+                  </g>
+                </g>
+
+                <!-- 思考时抓头的那只手（画在头之上） -->
+                <g class="scratch" aria-hidden="true">
+                  <rect x="136" y="88" width="13" height="36" rx="6.5" />
+                  <ellipse class="paw" cx="142.5" cy="86" rx="8.2" ry="6.8" />
+                </g>
+
+                <!-- 奔跑速度线 -->
+                <g class="lines">
+                  <path d="M40 128 H20" />
+                  <path d="M44 146 H28" />
+                  <path d="M160 128 H180" />
+                  <path d="M156 146 H172" />
+                </g>
+
+                <!-- 成功闪星 -->
+                <g class="stars">
+                  <path class="star s1" d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" />
+                  <path class="star s2" d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" />
+                  <path class="star s3" d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" />
+                </g>
+              </g>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <div id="sign" class="sign">待机中</div>
+    </section>
+  </main>
+  <script src="pet.js"></script>
+</body>
+</html>

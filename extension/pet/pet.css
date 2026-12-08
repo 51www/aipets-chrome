@@ -1,0 +1,1323 @@
+:root {
+  /* 蜜桃奶油色板：暖橘身体 + 奶油口鼻 + 可可五官 */
+  --fur-1: #ffd8b6;
+  --fur-2: #f7b78d;
+  --fur-3: #e98f5c;
+  --cream: #fff7ec;
+  --cocoa: #4d3a33;
+  --blush: #f79aa4;
+  --ink: #3d3029;
+  --muted: #8b7a6f;
+
+  --state-color: #e6c4a8;
+  --state-ink: #9a7458;
+  --state-soft: #fdf2e7;
+
+  --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.32, 0.64, 1);
+
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body[data-skin="mint"] {
+  --fur-1: #e6f5d4;
+  --fur-2: #c6e2ac;
+  --fur-3: #a2cb84;
+  --cream: #fbfff2;
+}
+
+body[data-skin="sunset"] {
+  --fur-1: #ffcbb2;
+  --fur-2: #f9a98c;
+  --fur-3: #ea8163;
+  --cream: #fff4ed;
+}
+
+body[data-state="idle"] {
+  --state-color: #cfe0a2;
+}
+
+body[data-state="thinking"] {
+  --state-color: #cf8fa6;
+  --state-ink: #8f4a63;
+  --state-soft: #fdeef3;
+}
+
+body[data-state="running"] {
+  --state-color: #f08a55;
+  --state-ink: #a5522a;
+  --state-soft: #fdeee4;
+}
+
+body[data-state="waiting"] {
+  --state-color: #f0b451;
+  --state-ink: #8a5c00;
+  --state-soft: #fdf5df;
+}
+
+body[data-state="success"] {
+  --state-color: #7cba72;
+  --state-ink: #33753f;
+  --state-soft: #eef8ed;
+}
+
+body[data-state="error"] {
+  --state-color: #e5877c;
+  --state-ink: #a3483d;
+  --state-soft: #fdeeec;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #fbf1e6 70%);
+  color: var(--ink);
+}
+
+button {
+  border: 0;
+  border-radius: 8px;
+  background: var(--state-soft);
+  color: var(--state-ink);
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pet-window {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 34px 1fr;
+  border: 1px solid rgba(238, 154, 109, 0.22);
+  border-radius: 14px;
+  background: rgba(255, 253, 249, 0.94);
+  box-shadow: 0 10px 26px rgba(122, 84, 58, 0.16);
+  overflow: hidden;
+}
+
+.pet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(238, 154, 109, 0.14);
+  font-size: 12px;
+}
+
+.pet-header strong {
+  margin-right: 6px;
+}
+
+.pet-header span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.glow {
+  position: absolute;
+  width: 158px;
+  height: 158px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--state-soft) 0%, rgba(255, 255, 255, 0) 70%);
+  transition: background 0.45s ease;
+}
+
+.fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.pet {
+  position: relative;
+  z-index: 3;
+  width: 166px;
+  height: 166px;
+}
+
+.rig {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+  transform-origin: 50% 92%;
+  transition: filter 0.4s ease;
+}
+
+/* ---------- 骨骼层：姿势用 transition，循环动作用 keyframes ---------- */
+
+.hop,
+.pose,
+.breath,
+.head,
+.arm,
+.leg,
+.ear,
+.halo,
+.eye-open,
+.legs,
+.stars,
+.lines,
+.scratch {
+  transform-box: fill-box;
+}
+
+.hop {
+  transform-origin: 50% 100%;
+}
+
+.pose {
+  transform-origin: 50% 96%;
+  transition: transform 0.55s var(--ease-bounce);
+}
+
+.breath {
+  transform-origin: 50% 100%;
+}
+
+.head {
+  transform-origin: 50% 88%;
+  transition: transform 0.5s var(--ease-bounce);
+}
+
+.arm {
+  transform-origin: 50% 4%;
+  transition: transform 0.45s var(--ease-bounce);
+}
+
+/* 思考时挠头的手：平时隐藏，只有思考状态淡入 */
+.scratch {
+  opacity: 0;
+  transform-origin: 50% 100%;
+  transition: opacity 0.3s ease;
+}
+
+.scratch rect {
+  fill: url(#gFur);
+}
+
+.scratch .paw {
+  fill: var(--fur-3);
+}
+
+.leg {
+  transform-origin: 50% 6%;
+  transition: transform 0.4s var(--ease-soft);
+}
+
+.ear {
+  transform-origin: 50% 88%;
+  transition: transform 0.4s var(--ease-soft);
+}
+
+/* 头顶光环：常态微光浮动，思考/完成时点亮 */
+.halo {
+  transform-origin: 50% 96%;
+  animation: halo-float 4.4s ease-in-out infinite;
+  transition: transform 0.45s var(--ease-bounce);
+}
+
+.halo .halo-glow {
+  fill: url(#gGlow);
+  opacity: 0.3;
+  transition: opacity 0.45s ease;
+}
+
+.halo .halo-ring {
+  fill: none;
+  stroke: url(#gHaloOff);
+  stroke-width: 4;
+  transition: stroke 0.45s ease;
+}
+
+.halo .halo-shine {
+  fill: none;
+  stroke: #fffdf2;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.45;
+  transition: opacity 0.45s ease;
+}
+
+.halo .rays {
+  transform-box: fill-box;
+  transform-origin: 50% 65%;
+}
+
+.halo .rays path {
+  fill: none;
+  stroke: #ffd45e;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+/* 配色 */
+.fur-1 { stop-color: var(--fur-1); }
+.fur-2 { stop-color: var(--fur-2); }
+.fur-3 { stop-color: var(--fur-3); }
+
+.body,
+.head-shape,
+.arm .limb,
+.arm rect,
+.leg rect,
+.legs.sit .lap {
+  fill: url(#gFur);
+}
+
+/* 手臂：单独一层稍微深一点的毛色 + 细描边，避免糊成一根棍 */
+.arm .limb,
+.arm .palm {
+  fill: url(#gLimb);
+  stroke: rgba(178, 100, 62, 0.18);
+  stroke-width: 1.1;
+}
+
+.arm .pad {
+  fill: rgba(150, 82, 46, 0.22);
+}
+
+.arm {
+  transform-box: view-box;
+}
+
+.arm.left {
+  transform-origin: 64px 118px;
+}
+
+.arm.right {
+  transform-origin: 136px 118px;
+}
+
+.head-shape {
+  fill: url(#gHead);
+}
+
+.belly,
+.muzzle {
+  fill: url(#gCream);
+}
+
+.shadow {
+  fill: rgba(122, 84, 58, 0.14);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 0.5s var(--ease-soft), opacity 0.5s ease;
+}
+
+.shine {
+  fill: #fff;
+  opacity: 0.1;
+}
+
+.ear ellipse {
+  fill: var(--fur-3);
+}
+
+.ear .inner {
+  fill: #dd9077;
+  opacity: 0.5;
+}
+
+.toe {
+  fill: rgba(160, 88, 52, 0.32);
+}
+
+.legs.sit .paw {
+  fill: var(--fur-3);
+}
+
+.legs.sit .paw {
+  fill: #eda371;
+}
+
+.nose {
+  fill: #5b453d;
+}
+
+.nose-hi {
+  fill: #fff;
+  opacity: 0.5;
+}
+
+.cheek {
+  fill: url(#gBlush);
+  opacity: 0.75;
+  transition: opacity 0.3s ease;
+}
+
+.pupil {
+  fill: var(--cocoa);
+}
+
+.hi {
+  fill: #fff;
+  opacity: 0.92;
+}
+
+.lid {
+  fill: none;
+  stroke: var(--cocoa);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+.brows path {
+  fill: none;
+  stroke: #8c6552;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+/* 光环：待机时微亮，呼吸漂浮 */
+body[data-state="idle"] .halo .halo-glow {
+  animation: halo-breathe 4.4s ease-in-out infinite;
+}
+
+body[data-state="idle"] .halo .halo-shine {
+  opacity: 0.32;
+}
+
+/* 三种腿：站立 / 盘腿 */
+.legs.sit {
+  opacity: 0;
+  transform: translateY(5px) scale(0.94);
+  transform-origin: 50% 100%;
+  transition: opacity 0.32s ease, transform 0.4s var(--ease-bounce);
+}
+
+.legs.stand {
+  transition: opacity 0.26s ease;
+}
+
+/* 表情切换 */
+.eye-open,
+.eye-happy,
+.eye-sad,
+.mouth,
+.brows,
+.tears,
+.sweat,
+.lines,
+.stars {
+  transition: opacity 0.22s ease;
+}
+
+.eye-happy,
+.eye-sad,
+.mouth,
+.brows,
+.tears,
+.sweat,
+.lines,
+.stars {
+  opacity: 0;
+}
+
+.mouth-smile {
+  opacity: 1;
+}
+
+.mouth path {
+  fill: none;
+  stroke: #6a4d42;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.mouth-open .m-open,
+.mouth-o ellipse {
+  fill: #6a4d42;
+  stroke: none;
+}
+
+.mouth-open .tongue {
+  fill: #f0837f;
+}
+
+/* ---------- 待机 ---------- */
+
+body[data-state="idle"] .breath {
+  animation: breathe 3.9s ease-in-out infinite;
+}
+
+body[data-state="idle"] .arm.left {
+  animation: hands-clasp-l 4.2s ease-in-out infinite;
+}
+
+body[data-state="idle"] .arm.right {
+  animation: hands-clasp-r 4.2s ease-in-out infinite;
+}
+
+body[data-state="idle"] .eye-open {
+  animation: blink 5.2s ease-in-out infinite;
+}
+
+/* ---------- 思考：打坐 + 气泡 ---------- */
+
+body[data-state="thinking"] .pose {
+  transform: translateY(11px) scale(1.03, 0.92);
+}
+
+body[data-state="thinking"] .legs.stand {
+  opacity: 0;
+}
+
+body[data-state="thinking"] .legs.sit {
+  opacity: 1;
+  transform: none;
+}
+
+body[data-state="thinking"] .arm.left {
+  transform: rotate(-34deg) translateY(2px);
+}
+
+body[data-state="thinking"] .arm.right {
+  opacity: 0;
+  transform: rotate(19deg);
+}
+
+body[data-state="thinking"] .scratch {
+  opacity: 1;
+  animation: scratch-head 1.9s ease-in-out infinite;
+}
+
+body[data-state="thinking"] .head {
+  transform: rotate(-4deg) translateY(1px);
+}
+
+body[data-state="thinking"] .breath {
+  animation: meditate 4.8s ease-in-out infinite;
+}
+
+body[data-state="thinking"] .eye-open {
+  opacity: 0;
+}
+
+body[data-state="thinking"] .eye-happy {
+  opacity: 1;
+}
+
+body[data-state="thinking"] .mouth-smile {
+  opacity: 0;
+}
+
+body[data-state="thinking"] .mouth-o {
+  opacity: 1;
+}
+
+/* 思考：光环点亮、光线闪烁 */
+body[data-state="thinking"] .halo {
+  animation-duration: 2.6s;
+}
+
+body[data-state="thinking"] .halo .halo-glow {
+  opacity: 0.95;
+  animation: halo-lit 1.9s ease-in-out infinite;
+}
+
+body[data-state="thinking"] .halo .halo-ring {
+  stroke: url(#gHalo);
+}
+
+body[data-state="thinking"] .halo .halo-shine {
+  opacity: 0.9;
+}
+
+body[data-state="thinking"] .halo .rays path {
+  opacity: 0.9;
+  animation: rays-flicker 1.9s ease-in-out infinite;
+}
+
+body[data-state="thinking"] .bubbles {
+  opacity: 1;
+}
+
+/* ---------- 工作：奔跑 + 喘气 ---------- */
+
+body[data-state="running"] .pose {
+  transform: translateY(-1px) rotate(2.5deg);
+}
+
+body[data-state="running"] .breath {
+  animation: run-bob 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .leg.left {
+  animation: run-leg-l 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .leg.right {
+  animation: run-leg-r 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .arm.left {
+  animation: run-arm-l 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .arm.right {
+  animation: run-arm-r 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .head {
+  transform: rotate(1.5deg);
+}
+
+body[data-state="running"] .ear.left {
+  animation: ear-flap-l 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .ear.right {
+  animation: ear-flap-r 0.46s ease-in-out infinite;
+}
+
+body[data-state="running"] .mouth-smile,
+body[data-state="running"] .mouth-o {
+  opacity: 0;
+}
+
+body[data-state="running"] .mouth-open {
+  opacity: 1;
+}
+
+body[data-state="running"] .mouth-open .m-open {
+  animation: pant 0.46s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 40%;
+}
+
+body[data-state="running"] .eye-open {
+  animation: none;
+}
+
+body[data-state="running"] .sweat {
+  opacity: 1;
+}
+
+body[data-state="running"] .drop {
+  fill: #8fd0f2;
+  animation: sweat-fly-l 1.15s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+body[data-state="running"] .drop.d1 {
+  translate: 47px 60px;
+}
+
+body[data-state="running"] .drop.d2 {
+  translate: 153px 52px;
+  animation-name: sweat-fly-r;
+  animation-delay: 0.55s;
+}
+
+body[data-state="running"] .lines {
+  opacity: 1;
+}
+
+body[data-state="running"] .lines path {
+  fill: none;
+  stroke: var(--state-color);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.65;
+  animation: speed-line 0.46s linear infinite;
+}
+
+body[data-state="running"] .lines path:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+body[data-state="running"] .lines path:nth-child(3) {
+  animation-delay: 0.06s;
+}
+
+body[data-state="running"] .lines path:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+/* ---------- 等待：歪头招手 ---------- */
+
+body[data-state="waiting"] .head {
+  transform: rotate(-7deg) translateY(-1px);
+}
+
+body[data-state="waiting"] .eye-open {
+  animation: widen 2.2s ease-in-out infinite;
+}
+
+body[data-state="waiting"] .arm.left {
+  animation: wave 0.86s ease-in-out infinite alternate;
+}
+
+body[data-state="waiting"] .leg.right {
+  animation: foot-tap 0.72s ease-in-out infinite;
+}
+
+body[data-state="waiting"] .breath {
+  animation: sway 3s ease-in-out infinite;
+}
+
+body[data-state="waiting"] .mark {
+  opacity: 1;
+}
+
+/* ---------- 成功：跳跃 + 烟花 ---------- */
+
+body[data-state="success"] .hop {
+  animation: jump 1.2s var(--ease-soft) infinite;
+}
+
+body[data-state="success"] .breath {
+  animation: cheer 0.6s ease-in-out infinite;
+}
+
+body[data-state="success"] .arm.left {
+  transform: rotate(116deg);
+}
+
+body[data-state="success"] .arm.right {
+  transform: rotate(-116deg);
+}
+
+body[data-state="success"] .eye-open {
+  opacity: 0;
+}
+
+body[data-state="success"] .eye-happy {
+  opacity: 1;
+}
+
+body[data-state="success"] .mouth-smile {
+  opacity: 0;
+}
+
+body[data-state="success"] .mouth-open {
+  opacity: 1;
+}
+
+body[data-state="success"] .ear.left {
+  animation: ear-flap-l 0.6s ease-in-out infinite;
+}
+
+body[data-state="success"] .ear.right {
+  animation: ear-flap-r 0.6s ease-in-out infinite;
+}
+
+body[data-state="success"] .cheek {
+  opacity: 1;
+}
+
+body[data-state="success"] .stars {
+  opacity: 1;
+}
+
+body[data-state="success"] .star {
+  fill: #ffd35c;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: star-pop 1.2s ease-out infinite;
+}
+
+body[data-state="success"] .s1 {
+  translate: 40px 54px;
+}
+
+body[data-state="success"] .s2 {
+  translate: 158px 46px;
+  animation-delay: 0.35s;
+}
+
+body[data-state="success"] .s3 {
+  translate: 164px 116px;
+  animation-delay: 0.62s;
+}
+
+/* ---------- 失败：瘫坐 + 哭泣 ---------- */
+
+body[data-state="error"] .rig {
+  filter: saturate(0.76);
+}
+
+body[data-state="error"] .pose {
+  transform: translateY(15px) scale(1.05, 0.9);
+}
+
+body[data-state="error"] .legs.stand {
+  opacity: 0;
+}
+
+body[data-state="error"] .legs.sit {
+  opacity: 1;
+  transform: translateY(-1px) scale(0.9, 0.8);
+}
+
+body[data-state="error"] .head {
+  transform: rotate(13deg) translateY(9px);
+}
+
+body[data-state="error"] .breath {
+  animation: sob 1.9s ease-in-out infinite;
+}
+
+body[data-state="error"] .arm.left {
+  transform: rotate(9deg);
+}
+
+body[data-state="error"] .arm.right {
+  transform: rotate(-9deg);
+}
+
+body[data-state="error"] .ear.left {
+  transform: rotate(-14deg) translateY(2px);
+}
+
+body[data-state="error"] .ear.right {
+  transform: rotate(14deg) translateY(2px);
+}
+
+body[data-state="error"] .eye-open {
+  opacity: 0;
+}
+
+body[data-state="error"] .eye-sad {
+  opacity: 1;
+}
+
+body[data-state="error"] .mouth-smile {
+  opacity: 0;
+}
+
+body[data-state="error"] .mouth-frown {
+  opacity: 1;
+}
+
+body[data-state="error"] .brows {
+  opacity: 1;
+}
+
+body[data-state="error"] .brows path {
+  transform: rotate(-4deg);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+body[data-state="error"] .brows path:nth-child(2) {
+  transform: rotate(4deg);
+}
+
+body[data-state="error"] .tears {
+  opacity: 1;
+}
+
+body[data-state="error"] .tear {
+  fill: url(#gTear);
+  animation: tear-fall 1.7s ease-in infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+
+body[data-state="error"] .tear.t2 {
+  animation-delay: 0.75s;
+}
+
+/* 工作：光环跟着跑动轻抖，亮度压暗 */
+body[data-state="running"] .halo {
+  animation: halo-jog 0.42s ease-in-out infinite;
+}
+
+body[data-state="running"] .halo .halo-glow {
+  opacity: 0.22;
+}
+
+body[data-state="running"] .halo .halo-shine {
+  opacity: 0.3;
+}
+
+/* 等待确认：光环慢闪提醒 */
+body[data-state="waiting"] .halo .halo-glow {
+  opacity: 0.85;
+  animation: halo-lit 2.6s ease-in-out infinite;
+}
+
+body[data-state="waiting"] .halo .halo-ring {
+  stroke: url(#gHalo);
+}
+
+body[data-state="waiting"] .halo .halo-shine {
+  opacity: 0.8;
+}
+
+/* 完成：光环全亮 + 光芒 */
+body[data-state="success"] .halo .halo-glow {
+  opacity: 1;
+  animation: halo-lit 0.9s ease-in-out infinite;
+}
+
+body[data-state="success"] .halo .halo-ring {
+  stroke: url(#gHalo);
+}
+
+body[data-state="success"] .halo .halo-shine {
+  opacity: 1;
+}
+
+body[data-state="success"] .halo .rays path {
+  opacity: 1;
+  animation: rays-flicker 0.9s ease-in-out infinite;
+}
+
+/* 失败：光环熄灭、歪倒 */
+body[data-state="error"] .halo {
+  animation: none;
+  transform: rotate(13deg) translate(1px, 2px);
+}
+
+body[data-state="error"] .halo .halo-ring {
+  stroke: url(#gHaloDim);
+}
+
+body[data-state="error"] .halo .halo-shine {
+  opacity: 0.12;
+}
+
+body[data-state="error"] .halo .halo-glow {
+  opacity: 0;
+}
+
+body[data-state="error"] .shadow {
+  transform: scale(1.08, 1.15);
+  opacity: 0.85;
+}
+
+/* ---------- 状态旁白气泡 ---------- */
+
+.caption {
+  position: absolute;
+  left: 8px;
+  top: 16px;
+  max-width: 86px;
+  padding: 4px 7px 5px;
+  border-radius: 10px 10px 10px 3px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid var(--state-color);
+  color: #5c4231;
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(120, 86, 60, 0.18);
+  opacity: 0;
+  transform: translateY(5px) scale(0.92);
+  transform-origin: 20% 100%;
+  transition: opacity 0.24s ease, transform 0.32s var(--ease-bounce), border-color 0.4s ease;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.caption::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  bottom: 2px;
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-right: 1.5px solid var(--state-color);
+  border-bottom: 1.5px solid var(--state-color);
+  transform: rotate(-45deg);
+  border-bottom-right-radius: 2px;
+  transition: border-color 0.4s ease;
+}
+
+.caption.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  animation: caption-float 2.8s ease-in-out infinite;
+}
+
+/* 有旁白时不显示左上角小标，避免和气泡叠在一起 */
+body[data-state="thinking"] .stage .mark,
+body[data-state="running"] .stage .mark,
+body[data-state="waiting"] .stage .mark {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.caption span {
+  display: block;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.caption span.swap {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+@keyframes caption-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1); }
+}
+
+/* ---------- 气泡与小标 ---------- */
+
+.bubbles {
+  position: absolute;
+  top: 30px;
+  right: 8px;
+  width: 40px;
+  height: 52px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.bub {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid var(--state-color);
+  box-shadow: 0 3px 7px rgba(122, 84, 58, 0.14);
+  animation: bubble-rise 2.6s ease-in-out infinite;
+}
+
+.bub-1 {
+  left: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+}
+
+.bub-2 {
+  left: 9px;
+  bottom: 15px;
+  width: 13px;
+  height: 13px;
+  animation-delay: 0.42s;
+}
+
+.bub-3 {
+  left: 16px;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  animation-delay: 0.84s;
+  background-image:
+    radial-gradient(circle at 32% 52%, var(--state-color) 1.5px, transparent 1.8px),
+    radial-gradient(circle at 50% 52%, var(--state-color) 1.5px, transparent 1.8px),
+    radial-gradient(circle at 68% 52%, var(--state-color) 1.5px, transparent 1.8px);
+}
+
+.mark {
+  position: absolute;
+  top: 40px;
+  left: 22px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--state-color);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.25s ease, transform 0.35s var(--ease-bounce);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.mark span::before {
+  content: "!";
+}
+
+body[data-state="waiting"] .mark {
+  transform: scale(1);
+  animation: mark-pulse 1.3s ease-in-out infinite;
+}
+
+.sign {
+  position: absolute;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid var(--state-soft);
+  color: var(--state-ink);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 5px 14px rgba(122, 84, 58, 0.1);
+  transition: color 0.3s ease, border-color 0.3s ease;
+  z-index: 7;
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.012, 1.022); }
+}
+
+@keyframes meditate {
+  0%, 100% { transform: scale(1, 1) rotate(-1.2deg); }
+  50% { transform: scale(1.018, 1.03) rotate(1.2deg); }
+}
+
+@keyframes run-bob {
+  0%, 100% { transform: translateY(0) scale(1.01, 0.99); }
+  35% { transform: translateY(-9px) scale(0.99, 1.02); }
+  70% { transform: translateY(-2px) scale(1.005, 0.995); }
+}
+
+@keyframes cheer {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-3px) scale(0.99, 1.03); }
+}
+
+@keyframes sway {
+  0%, 100% { transform: rotate(-1.5deg) translateY(0); }
+  50% { transform: rotate(1.5deg) translateY(-2px); }
+}
+
+@keyframes sob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  22% { transform: translateY(1.5px) scale(1.012, 0.988); }
+  48% { transform: translateY(-1px) scale(0.994, 1.01); }
+  72% { transform: translateY(1.5px) scale(1.008, 0.992); }
+}
+
+@keyframes jump {
+  0% { transform: translateY(0) scale(1, 1); }
+  12% { transform: translateY(4px) scale(1.07, 0.9); }
+  30% { transform: translateY(-10px) scale(0.96, 1.045); }
+  52% { transform: translateY(-4px) scale(1, 1); }
+  64% { transform: translateY(2px) scale(1.05, 0.94); }
+  78% { transform: translateY(-6px) scale(0.98, 1.02); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes blink {
+  0%, 88%, 100% { transform: scaleY(1); }
+  91% { transform: scaleY(0.08); }
+  94% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+  98% { transform: scaleY(1); }
+}
+
+@keyframes widen {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.08, 1.1); }
+}
+
+@keyframes hands-clasp-l {
+  0%, 100% { transform: rotate(-3deg) translate(0, 0); }
+  50% { transform: rotate(-6deg) translate(-0.5px, 1.5px); }
+}
+
+@keyframes hands-clasp-r {
+  0%, 100% { transform: rotate(3deg) translate(0, 0); }
+  50% { transform: rotate(6deg) translate(0.5px, 1.5px); }
+}
+
+@keyframes scratch-head {
+  0%, 100% { transform: rotate(-5deg); }
+  18% { transform: rotate(-12deg); }
+  36% { transform: rotate(-2deg); }
+  54% { transform: rotate(-11deg); }
+  72% { transform: rotate(-4deg); }
+}
+
+@keyframes run-leg-l {
+  0%, 100% { transform: rotate(-11deg) translateY(-5px); }
+  50% { transform: rotate(7deg) translateY(1px); }
+}
+
+@keyframes run-leg-r {
+  0%, 100% { transform: rotate(7deg) translateY(1px); }
+  50% { transform: rotate(-11deg) translateY(-5px); }
+}
+
+/* 小跑摆臂：前摆时手臂向内收、抬高；后摆时向外甩、下沉 */
+@keyframes run-arm-l {
+  0%, 100% { transform: rotate(-24deg) translateY(-2px); }
+  50% { transform: rotate(14deg) translateY(3px); }
+}
+
+@keyframes run-arm-r {
+  0%, 100% { transform: rotate(14deg) translateY(3px); }
+  50% { transform: rotate(-24deg) translateY(-2px); }
+}
+
+@keyframes ear-flap-l {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(-20deg) translateY(2px); }
+}
+
+@keyframes ear-flap-r {
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(20deg) translateY(2px); }
+}
+
+@keyframes pant {
+  0%, 100% { transform: scale(0.86, 0.8); }
+  50% { transform: scale(1.06, 1.12); }
+}
+
+@keyframes sweat-fly-l {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(-14deg); }
+  22% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(-14px, -24px) scale(0.9) rotate(-14deg); }
+}
+
+@keyframes sweat-fly-r {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(14deg); }
+  22% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(14px, -24px) scale(0.9) rotate(14deg); }
+}
+
+@keyframes speed-line {
+  0% { transform: translateX(8px); opacity: 0; }
+  35% { opacity: 0.7; }
+  100% { transform: translateX(-12px); opacity: 0; }
+}
+
+@keyframes wave {
+  from { transform: rotate(134deg); }
+  to { transform: rotate(152deg); }
+}
+
+@keyframes foot-tap {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-11deg) translateY(-2px); }
+}
+
+@keyframes star-pop {
+  0% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+  35% { opacity: 1; transform: scale(1.15) rotate(0deg); }
+  100% { opacity: 0; transform: scale(0.4) rotate(30deg); }
+}
+
+@keyframes tear-fall {
+  0% { opacity: 0; transform: translateY(-2px) scale(0.6); }
+  18% { opacity: 1; transform: translateY(2px) scale(1); }
+  70% { opacity: 0.9; transform: translateY(30px) scale(0.95); }
+  100% { opacity: 0; transform: translateY(40px) scale(0.8); }
+}
+
+@keyframes bubble-rise {
+  0%, 100% { opacity: 0.6; transform: translateY(0) scale(0.94); }
+  50% { opacity: 1; transform: translateY(-4px) scale(1.04); }
+}
+
+@keyframes mark-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
+@keyframes halo-float {
+  0%, 100% { transform: translateY(0) rotate(-1.6deg); }
+  50% { transform: translateY(-2.5px) rotate(1.6deg); }
+}
+
+@keyframes halo-breathe {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 0.46; }
+}
+
+@keyframes halo-jog {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-2px) rotate(3deg); }
+}
+
+@keyframes halo-lit {
+  0%, 100% { opacity: 0.7; }
+  28% { opacity: 1; }
+  46% { opacity: 0.82; }
+  62% { opacity: 1; }
+}
+
+@keyframes rays-flicker {
+  0%, 100% { opacity: 0.35; transform: scale(0.94); }
+  45% { opacity: 1; transform: scale(1.04); }
+  70% { opacity: 0.6; transform: scale(1); }
+}
+
+/* ---------- 桌面悬浮模式：透明无边框，只留宠物 ---------- */
+
+body[data-float="1"] {
+  background: transparent;
+}
+
+body[data-float="1"] .pet-window {
+  grid-template-rows: 1fr;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+body[data-float="1"] .pet-header,
+body[data-float="1"] .sign,
+body[data-float="1"] .glow {
+  display: none;
+}
+
+body[data-float="1"] .pet {
+  -webkit-app-region: drag;
+  cursor: grab;
+}
+
+body[data-float="1"] .pet:active {
+  cursor: grabbing;
+}
+
+body[data-float="1"] .bubbles,
+body[data-float="1"] .mark,
+body[data-float="1"] .fx {
+  -webkit-app-region: no-drag;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

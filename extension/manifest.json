@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "噼里啪啦 - AI任务状态伴侣",
+  "short_name": "噼里啪啦",
+  "version": "0.1.0",
+  "description": "把 Workbuddy 和豆包的任务状态接到浏览器，用图标、噼里啪啦悬浮宠物和系统通知提醒你。",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "nativeMessaging",
+    "notifications",
+    "storage",
+    "offscreen",
+    "windows",
+    "alarms",
+    "system.display"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "噼里啪啦 - AI任务状态伴侣"
+  }
+}

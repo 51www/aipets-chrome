@@ -1,0 +1,706 @@
+import {
+  DEFAULT_CONFIG,
+  HISTORY_LIMIT,
+  SUPPORTED_STATES,
+  activeCount,
+  badgeCount,
+  dominantState,
+  formatDuration,
+  normalizeConfig,
+  normalizeTs,
+  shouldNotify,
+  shouldPlaySound,
+  sourceLabel,
+  stateLabel,
+  trimHistory
+} from './shared.js';
+
+const HOST_NAME = 'com.aipets.bridge';
+const ICONS = {
+  idle: 'assets/icon-idle.svg',
+  thinking: 'assets/icon-thinking.svg',
+  running: 'assets/icon-running.svg',
+  waiting: 'assets/icon-waiting.svg',
+  success: 'assets/icon-success.svg',
+  error: 'assets/icon-error.svg'
+};
+const ICON_COLORS = {
+  idle: '#d98553',
+  thinking: '#c07d94',
+  running: '#d96f31',
+  waiting: '#c1891c',
+  success: '#5f9e58',
+  error: '#c85a4f'
+};
+
+let nativePort = null;
+let intentionalDisconnect = false;
+let petOpen = false;
+let iconAlarmName = 'reset-icon';
+const notificationTasks = new Map();
+const connection = {
+  connected: false,
+  error: ''
+};
+
+chrome.alarms.create('bridge-reconnect', { periodInMinutes: 1 });
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const stored = await chrome.storage.local.get({ config: DEFAULT_CONFIG });
+  await chrome.storage.local.set({ config: normalizeConfig(stored.config), tasks: {}, history: [] });
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  chrome.alarms.create('bridge-reconnect', { periodInMinutes: 1 });
+  const config = await getConfig();
+  if (config.bridgeEnabled) {
+    await connectBridge();
+  }
+});
+
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === 'bridge-reconnect' && !nativePort) {
+    const config = await getConfig();
+    if (config.bridgeEnabled) {
+      await connectBridge();
+    }
+  }
+
+  if (alarm.name === iconAlarmName) {
+    const tasks = await getTasks();
+    await setActionIcon(dominantState(tasks));
+  }
+});
+
+chrome.notifications.onClicked.addListener((notificationId) => {
+  openHistory(notificationTasks.get(notificationId));
+});
+
+chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
+  if (buttonIndex === 0) {
+    openHistory(notificationTasks.get(notificationId));
+  }
+});
+
+chrome.windows.onRemoved.addListener(async (windowId) => {
+  const config = await getConfig();
+  if (config.petWindowId === windowId) {
+    petOpen = false;
+    await setConfig({ petWindowId: null });
+  }
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  handleExtensionMessage(message, sender)
+    .then(sendResponse)
+    .catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
+  return true;
+});
+
+async function getConfig() {
+  const stored = await chrome.storage.local.get({ config: DEFAULT_CONFIG });
+  return normalizeConfig(stored.config);
+}
+
+async function setConfig(partial) {
+  const current = await getConfig();
+  const next = normalizeConfig({ ...current, ...partial });
+  await chrome.storage.local.set({ config: next });
+
+  if (nativePort && current.port !== next.port) {
+    nativePort.postMessage({ type: 'SET_CONFIG', config: { port: next.port } });
+  }
+
+  return next;
+}
+
+async function saveBridgeConfig(remoteConfig = {}) {
+  const current = await getConfig();
+  const next = normalizeConfig({
+    ...current,
+    token: remoteConfig.token || current.token,
+    port: remoteConfig.port || current.port
+  });
+  await chrome.storage.local.set({ config: next });
+}
+
+async function getTasks() {
+  const stored = await chrome.storage.local.get({ tasks: {} });
+  return stored.tasks || {};
+}
+
+async function getHistory() {
+  const stored = await chrome.storage.local.get({ history: [] });
+  return Array.isArray(stored.history) ? stored.history : [];
+}
+
+async function saveTasks(tasks) {
+  await chrome.storage.local.set({ tasks });
+}
+
+async function saveHistory(history) {
+  await chrome.storage.local.set({ history: trimHistory(history) });
+}
+
+async function broadcast(type, payload = {}) {
+  try {
+    await chrome.runtime.sendMessage({ type, ...payload });
+  } catch {
+  }
+}
+
+function explainNativeError(detail) {
+  const message = String(detail || '');
+  if (/not found/i.test(message)) {
+    return '未找到 Native Messaging Host。请点下方「查看安装引导」，安装后重启 Chrome 再试。';
+  }
+  if (/invalid|exited|crash|terminated/i.test(message)) {
+    return `本机桥启动后立即退出。请检查 Node.js 环境和安装脚本。${message ? ` 原始错误：${message}` : ''}`;
+  }
+  return message || '本机桥连接失败，请检查 Native Messaging Host 是否已安装。';
+}
+
+function connectBridge({ userInitiated = false } = {}) {
+  if (nativePort) return Promise.resolve(true);
+
+  return (async () => {
+    const config = await getConfig();
+    if (!config.bridgeEnabled && !userInitiated) return false;
+
+    intentionalDisconnect = false;
+    connection.error = '';
+    await ensureOffscreen();
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = async (result) => {
+        if (settled) return;
+        settled = true;
+        await broadcast('CONNECTION_CHANGED', connection);
+        resolve(result);
+      };
+
+      try {
+        const port = chrome.runtime.connectNative(HOST_NAME);
+        nativePort = port;
+        connection.connected = true;
+
+        port.onMessage.addListener((message) => {
+          handleNativeMessage(message)
+            .catch((error) => {
+              connection.error = error.message || String(error);
+              broadcast('CONNECTION_CHANGED', connection);
+            })
+            .finally(() => {
+              if (message?.type === 'CONFIG') finish(true);
+            });
+        });
+
+        port.onDisconnect.addListener(() => {
+          const detail = chrome.runtime.lastError?.message || '';
+          nativePort = null;
+          petOpen = false;
+          connection.connected = false;
+          if (!intentionalDisconnect) {
+            connection.error = explainNativeError(detail);
+          } else {
+            connection.error = '';
+            setTimeout(() => {
+              intentionalDisconnect = false;
+            }, 200);
+          }
+          finish(false);
+        });
+
+        port.postMessage({ type: 'HELLO' });
+        setTimeout(() => finish(connection.connected), 1500);
+      } catch (error) {
+        nativePort = null;
+        connection.connected = false;
+        connection.error = explainNativeError(error.message || String(error));
+        finish(false);
+      }
+    });
+  })();
+}
+
+async function disconnectBridge() {
+  await setConfig({ bridgeEnabled: false });
+  intentionalDisconnect = true;
+  if (nativePort) {
+    try {
+      nativePort.postMessage({ type: 'STOP' });
+    } catch {
+    }
+    setTimeout(() => {
+      try {
+        nativePort?.disconnect();
+      } catch {
+      }
+      nativePort = null;
+    }, 120);
+  }
+
+  connection.connected = false;
+  connection.error = '';
+  petOpen = false;
+  await broadcast('CONNECTION_CHANGED', connection);
+}
+
+async function handleNativeMessage(message) {
+  if (!message || typeof message !== 'object') return;
+
+  switch (message.type) {
+    case 'CONFIG':
+      await saveBridgeConfig(message.config);
+      await broadcast('CONFIG_UPDATED', message.config);
+      break;
+    case 'TASK_EVENT':
+      await handleTaskEvent(message.payload);
+      break;
+    case 'STOPPED':
+      connection.connected = false;
+      await broadcast('CONNECTION_CHANGED', connection);
+      break;
+    case 'PET_STATUS':
+      petOpen = Boolean(message.open);
+      if (!petOpen && message.error) {
+        connection.error = message.error;
+        await broadcast('CONNECTION_CHANGED', connection);
+        // 原生悬浮窗没起来时，退回扩展内置宠物窗口，保证有反馈
+        try {
+          await openBuiltInPet();
+          await broadcast('PET_STATUS_CHANGED', { open: true });
+        } catch {
+        }
+        break;
+      }
+      await broadcast('PET_STATUS_CHANGED', { open: petOpen });
+      break;
+    case 'PONG':
+      break;
+    case 'ERROR':
+      connection.error = message.message || '本机桥报错';
+      await broadcast('CONNECTION_CHANGED', connection);
+      break;
+    default:
+      break;
+  }
+}
+
+async function handleTaskEvent(input) {
+  if (!input || typeof input !== 'object') return;
+  if (!SUPPORTED_STATES.has(input.state)) return;
+
+  const tasks = await getTasks();
+  const history = await getHistory();
+  const config = await getConfig();
+  const ts = normalizeTs(input.ts);
+  const existing = tasks[input.taskId];
+
+  if (existing && ts < existing.ts) {
+    return;
+  }
+
+  if (existing && ts === existing.ts && existing.state === input.state && existing.message === input.message) {
+    return;
+  }
+
+  if (input.state === 'idle') {
+    if (existing) {
+      delete tasks[input.taskId];
+      await saveTasks(tasks);
+    }
+    await refreshIndicators(tasks);
+    await updateIconForState('idle', tasks);
+    await notifyPet('idle');
+    await broadcast('STATE_UPDATED', { task: { ...input, state: 'idle' }, tasks, history });
+    return;
+  }
+
+  const startedAt = existing?.startedAt || ts;
+  const terminal = input.state === 'success' || input.state === 'error';
+  const endedAt = terminal ? ts : null;
+  const task = {
+    taskId: input.taskId,
+    source: input.source || 'unknown',
+    state: input.state,
+    title: input.title || '未命名任务',
+    message: input.message || '',
+    progress: typeof input.progress === 'number' ? input.progress : existing?.progress ?? null,
+    level: input.level === 'urgent' ? 'urgent' : 'normal',
+    ts,
+    receivedAt: Math.floor(Date.now() / 1000),
+    startedAt,
+    endedAt,
+    duration: endedAt ? Math.max(0, endedAt - startedAt) : null
+  };
+
+  tasks[task.taskId] = task;
+  await saveTasks(tasks);
+
+  const record = {
+    taskId: task.taskId,
+    source: task.source,
+    title: task.title,
+    state: task.state,
+    message: task.message,
+    level: task.level,
+    ts: task.ts,
+    startedAt: task.startedAt,
+    endedAt: task.endedAt,
+    duration: task.duration,
+    durationText: task.duration === null ? '进行中' : formatDuration(task.duration)
+  };
+
+  const nextHistory = [record, ...history.filter((item) => item?.taskId !== task.taskId)].slice(0, HISTORY_LIMIT);
+  await saveHistory(nextHistory);
+
+  await refreshIndicators(tasks);
+  await updateIconForState(task.state, tasks);
+  await notifyPet(task.state);
+
+  if (shouldNotify(config, task.state, task.level)) {
+    await createNotification(task);
+  }
+
+  if (shouldPlaySound(config, task.state, task.level)) {
+    await playSound(config.volume, task.state);
+  }
+
+  await broadcast('STATE_UPDATED', { task, tasks, history: nextHistory });
+}
+
+async function refreshIndicators(tasks) {
+  const waiting = badgeCount(tasks);
+  const active = activeCount(tasks);
+  const text = waiting > 0 ? String(waiting) : active > 0 ? String(active) : '';
+  await chrome.action.setBadgeText({ text });
+  await chrome.action.setBadgeBackgroundColor({
+    color: waiting > 0 ? '#c85a4f' : active > 0 ? '#d96f31' : '#d98553'
+  });
+}
+
+function buildIconImageData(state) {
+  if (typeof OffscreenCanvas === 'undefined') return null;
+
+  const size = 128;
+  const canvas = new OffscreenCanvas(size, size);
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  const color = ICON_COLORS[state] || ICON_COLORS.idle;
+  context.clearRect(0, 0, size, size);
+  context.beginPath();
+  context.arc(64, 64, 58, 0, Math.PI * 2);
+  context.fillStyle = color;
+  context.fill();
+
+  context.fillStyle = '#ffffff';
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 10;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+
+  if (state === 'thinking') {
+    for (const x of [42, 64, 86]) {
+      context.beginPath();
+      context.arc(x, 66, 7, 0, Math.PI * 2);
+      context.fill();
+    }
+  } else if (state === 'running') {
+    context.fillRect(38, 62, 10, 30);
+    context.fillRect(58, 48, 10, 44);
+    context.fillRect(78, 38, 10, 54);
+  } else if (state === 'success') {
+    context.beginPath();
+    context.moveTo(42, 66);
+    context.lineTo(58, 82);
+    context.lineTo(88, 48);
+    context.stroke();
+  } else if (state === 'waiting' || state === 'error') {
+    context.beginPath();
+    context.arc(64, 43, 6, 0, Math.PI * 2);
+    context.fill();
+    context.lineWidth = 10;
+    context.beginPath();
+    context.moveTo(64, 58);
+    context.lineTo(64, 92);
+    context.stroke();
+  } else {
+    context.beginPath();
+    context.arc(51, 68, 6, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.arc(77, 68, 6, 0, Math.PI * 2);
+    context.fill();
+    context.lineWidth = 6;
+    context.beginPath();
+    context.arc(64, 72, 16, 0.2 * Math.PI, 0.8 * Math.PI);
+    context.stroke();
+  }
+
+  return context.getImageData(0, 0, size, size);
+}
+
+async function setActionIcon(state) {
+  const imageData = buildIconImageData(state);
+  if (imageData) {
+    try {
+      await chrome.action.setIcon({ imageData: { 128: imageData } });
+      return;
+    } catch {
+    }
+  }
+
+  await chrome.action.setIcon({ path: ICONS[state] || ICONS.idle }).catch(() => {});
+}
+
+async function updateIconForState(state, tasks) {
+  if (state === 'success' || state === 'error') {
+    await setActionIcon(state);
+    await chrome.alarms.clear(iconAlarmName);
+    await chrome.alarms.create(iconAlarmName, { when: Date.now() + 3000 });
+    return;
+  }
+
+  await setActionIcon(dominantState(tasks));
+  await chrome.alarms.clear(iconAlarmName);
+}
+
+async function notifyPet(state) {
+  try {
+    await chrome.runtime.sendMessage({ type: 'PET_STATE', state });
+  } catch {
+  }
+}
+
+async function createNotification(task) {
+  const id = `aipets-${task.taskId}-${task.ts}-${Math.random().toString(36).slice(2, 6)}`;
+  notificationTasks.set(id, task.taskId);
+  if (notificationTasks.size > 100) {
+    const firstKey = notificationTasks.keys().next().value;
+    notificationTasks.delete(firstKey);
+  }
+
+  const notification = {
+    type: 'basic',
+    iconUrl: 'assets/notification.svg',
+    title: `${sourceLabel(task.source)} · ${task.title}`,
+    message: task.message || `${stateLabel(task.state)}：${task.title}`,
+    priority: task.level === 'urgent' || task.state !== 'success' ? 2 : 1,
+    buttons: [{ title: '打开任务' }]
+  };
+
+  try {
+    await chrome.notifications.create(id, notification);
+  } catch {
+    await chrome.notifications.create(id, { ...notification, iconUrl: 'assets/icon-error.svg' }).catch(() => {});
+  }
+}
+
+function openHistory(taskId) {
+  const hash = taskId ? `#${encodeURIComponent(taskId)}` : '';
+  chrome.tabs.create({ url: chrome.runtime.getURL(`history/history.html${hash}`) }).catch(() => {});
+}
+
+async function ensureOffscreen() {
+  if (chrome.runtime.getContexts) {
+    const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+    if (contexts.length > 0) return;
+  }
+
+  try {
+    await chrome.offscreen.createDocument({
+      url: 'offscreen/offscreen.html',
+      reasons: ['AUDIO_PLAYBACK'],
+      justification: '播放噼里啪啦任务提醒音'
+    });
+  } catch {
+  }
+}
+
+async function playSound(volume, state) {
+  await ensureOffscreen();
+  try {
+    await chrome.runtime.sendMessage({ type: 'PLAY_SOUND', volume, state });
+  } catch {
+  }
+}
+
+let nativeOverlaySupportedCache = null;
+
+// 原生置顶浮窗支持 macOS（overlay/）与 Windows（overlay/win，Electron）；Linux 回退到扩展内置宠物窗口
+async function isNativeOverlaySupported() {
+  if (nativeOverlaySupportedCache !== null) return nativeOverlaySupportedCache;
+  try {
+    const info = await chrome.runtime.getPlatformInfo();
+    nativeOverlaySupportedCache = info?.os === 'mac' || info?.os === 'win';
+  } catch {
+    nativeOverlaySupportedCache = false;
+  }
+  return nativeOverlaySupportedCache;
+}
+
+async function openBuiltInPet() {
+  const config = await getConfig();
+
+  if (config.petWindowId) {
+    try {
+      const existing = await chrome.windows.get(config.petWindowId);
+      await chrome.windows.update(existing.id, { focused: true });
+      return existing.id;
+    } catch {
+      await setConfig({ petWindowId: null });
+    }
+  }
+
+  const createData = {
+    url: chrome.runtime.getURL('pet/pet.html'),
+    type: 'popup',
+    width: 200,
+    height: 280,
+    focused: false
+  };
+
+  try {
+    const displays = await chrome.system.display.getInfo();
+    const area = displays[0]?.workArea;
+    if (area) {
+      createData.left = area.left + area.width - 220;
+      createData.top = area.top + area.height - 300;
+    }
+  } catch {
+  }
+
+  const window = await chrome.windows.create(createData);
+  await setConfig({ petWindowId: window.id });
+  petOpen = true;
+  return window.id;
+}
+
+async function openPet() {
+  if (nativePort && (await isNativeOverlaySupported())) {
+    petOpen = true;
+    nativePort.postMessage({ type: 'OPEN_PET', state: await currentPetState() });
+    return 'native-overlay';
+  }
+
+  return openBuiltInPet();
+}
+
+async function closePet() {
+  if (nativePort && (await isNativeOverlaySupported())) {
+    nativePort.postMessage({ type: 'CLOSE_PET' });
+  }
+  petOpen = false;
+
+  const config = await getConfig();
+  if (config.petWindowId) {
+    await chrome.windows.remove(config.petWindowId).catch(() => {});
+    await setConfig({ petWindowId: null });
+  }
+}
+
+async function currentPetState() {
+  const tasks = await getTasks();
+  return dominantState(tasks);
+}
+
+async function handleExtensionMessage(message) {
+  if (!message || typeof message !== 'object') {
+    return { ok: false, error: '空消息' };
+  }
+
+  switch (message.type) {
+    case 'GET_STATE': {
+      const [config, tasks, history] = await Promise.all([getConfig(), getTasks(), getHistory()]);
+      return {
+        ok: true,
+        config,
+        tasks: Object.values(tasks).sort((a, b) => b.ts - a.ts),
+        history,
+        connection,
+        petOpen,
+        extensionId: chrome.runtime.id
+      };
+    }
+
+    case 'TOGGLE_BRIDGE': {
+      if (connection.connected || nativePort) {
+        await disconnectBridge();
+      } else {
+        const enabled = await setConfig({ bridgeEnabled: true });
+        const connected = await connectBridge({ userInitiated: true });
+        if (!connected) {
+          return { ok: false, error: connection.error || '无法连接本机桥，请确认 Native Host 已安装' };
+        }
+        return { ok: true, connected, config: enabled };
+      }
+      return { ok: true, connected: false };
+    }
+
+    case 'UPDATE_CONFIG': {
+      const next = await setConfig(message.config || {});
+      return { ok: true, config: next };
+    }
+
+    case 'TEST_NOTIFICATION': {
+      const ts = Math.floor(Date.now() / 1000);
+      await handleTaskEvent({
+        taskId: `test-${Date.now()}`,
+        source: 'test',
+        state: 'waiting',
+        title: '测试提醒',
+        message: '噼里啪啦正在测试提醒链路',
+        level: 'normal',
+        ts
+      });
+      return { ok: true };
+    }
+
+    case 'OPEN_PET': {
+      const windowId = await openPet();
+      return { ok: true, windowId };
+    }
+
+    case 'CLOSE_PET': {
+      await closePet();
+      return { ok: true };
+    }
+
+    case 'GET_PET_STATE': {
+      return { ok: true, state: await currentPetState(), connected: connection.connected };
+    }
+
+    case 'CLEAR_HISTORY': {
+      await saveHistory([]);
+      await broadcast('STATE_UPDATED', { history: [] });
+      return { ok: true };
+    }
+
+    case 'DELETE_HISTORY_ITEM': {
+      const history = await getHistory();
+      const next = history.filter((item) => item?.taskId !== message.taskId);
+      await saveHistory(next);
+      await broadcast('STATE_UPDATED', { history: next });
+      return { ok: true };
+    }
+
+    case 'PING':
+      if (nativePort) nativePort.postMessage({ type: 'PING' });
+      return { ok: true, connected: connection.connected };
+
+    case 'OFFSCREEN_HEARTBEAT':
+      if (nativePort) {
+        try {
+          nativePort.postMessage({ type: 'PING' });
+        } catch {
+        }
+      }
+      return { ok: true, connected: connection.connected };
+
+    default:
+      return { ok: false, error: `未知消息：${message.type || '空'}` };
+  }
+}

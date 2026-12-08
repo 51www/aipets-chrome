@@ -1,0 +1,23 @@
+.history-list {
+  max-width: 720px;
+}
+
+.history-item {
+  position: relative;
+}
+
+.history-item.focused {
+  scroll-margin-top: 12px;
+}
+
+.history-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-actions button {
+  padding: 5px 9px;
+  font-size: 12px;
+}

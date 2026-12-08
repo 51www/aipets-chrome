@@ -1,0 +1,120 @@
+body {
+  width: 330px;
+}
+
+.app {
+  padding: 16px;
+}
+
+.header {
+  margin-bottom: 14px;
+}
+
+.card {
+  padding: 13px;
+}
+
+.card + .card {
+  margin-top: 10px;
+}
+
+.token-card {
+  padding: 10px 12px;
+}
+
+.token-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.token-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#tokenValue {
+  min-width: 0;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+#copyToken {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+}
+
+.actions button {
+  flex: 1 1 auto;
+}
+
+#stateSummary {
+  margin: 10px 0 0;
+}
+
+.guide-toggle {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 12px;
+}
+
+.guide {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafaff;
+}
+
+.guide-title {
+  margin: 0 0 8px;
+  color: var(--primary-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.guide-row {
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.guide-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.guide-line code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--primary-dark);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide-line .mini {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.guide-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}

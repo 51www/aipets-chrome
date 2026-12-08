@@ -118,13 +118,22 @@ function getOverlayCommand() {
 }
 
 function writeOverlayState(state, label) {
+  const payload = { state, ts: Date.now() };
+  if (label) payload.label = String(label).slice(0, 12);
+  const text = JSON.stringify(payload);
+  const tmp = `${OVERLAY_STATE_FILE}.tmp`;
   try {
     fs.mkdirSync(path.dirname(OVERLAY_STATE_FILE), { recursive: true });
-    const tmp = `${OVERLAY_STATE_FILE}.tmp`;
-    const payload = { state, ts: Date.now() };
-    if (label) payload.label = String(label).slice(0, 12);
-    fs.writeFileSync(tmp, JSON.stringify(payload), 'utf8');
-    fs.renameSync(tmp, OVERLAY_STATE_FILE);
+    fs.writeFileSync(tmp, text, 'utf8');
+    try {
+      fs.renameSync(tmp, OVERLAY_STATE_FILE);
+      return;
+    } catch (error) {
+      // Windows 上目标文件被杀软或其他进程瞬时占用时 rename 会抛 EPERM，
+      // 直接覆盖写即可：悬浮窗按 150ms 轮询，读到半截 JSON 会自动忽略。
+      fs.writeFileSync(OVERLAY_STATE_FILE, text, 'utf8');
+      log(`重命名状态文件失败，已改为直接写入：${error.message}`);
+    }
   } catch (error) {
     log(`写入悬浮宠物状态失败：${error.message}`);
   }

@@ -27,8 +27,14 @@ MAX_TITLE = 60
 STATE_TTL = 7 * 24 * 3600
 STATE_LIMIT = 200
 NOTIFICATION_RAW_PATH = os.path.join(AIPETS_DIR, "codebuddy_notification_raw.json")
+HOOK_LOG_PATH = os.path.join(AIPETS_DIR, "codebuddy_hook.log")
+HOOK_LOG_LIMIT = 256 * 1024
 WAITING_NOTIFICATIONS = {"permission_prompt", "idle_prompt", "elicitation_dialog"}
 INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
+# 交互工具常常「秒回」：问题卡片刚交给界面就触发 PostToolUse，
+# 若此时立刻回落 running，等待状态存在不到 1 秒，肉眼根本看不见。
+# 因此 2 秒内返回的 PostToolUse 视为界面仍在等用户操作，继续报 waiting。
+STICKY_WAITING_SECONDS = 2.0
 
 
 def log(message):
@@ -78,6 +84,36 @@ def clean_text(value, fallback, limit=MAX_TITLE):
         return fallback
     text = " ".join(value.split())
     return text[:limit] or fallback
+
+
+def append_hook_log(event_name, tool_name, state, message):
+    """每次上报留一行痕迹，方便排查「宠物没变」；设置 AIPETS_HOOK_LOG=0 可关闭。"""
+    if os.environ.get("AIPETS_HOOK_LOG") == "0":
+        return
+    line = "{} event={} tool={} state={} msg={}\n".format(
+        time.strftime("%Y-%m-%d %H:%M:%S"),
+        event_name or "-",
+        tool_name or "-",
+        state,
+        message,
+    )
+    try:
+        os.makedirs(AIPETS_DIR, exist_ok=True)
+        if os.path.exists(HOOK_LOG_PATH) and os.path.getsize(HOOK_LOG_PATH) > HOOK_LOG_LIMIT:
+            with open(HOOK_LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
+                tail = handle.read()[-(HOOK_LOG_LIMIT // 2):]
+            with open(HOOK_LOG_PATH, "w", encoding="utf-8") as handle:
+                handle.write(tail)
+        with open(HOOK_LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write(line)
+    except OSError:
+        pass
+
+
+def mark_waiting(entry, message):
+    entry["waiting_since"] = time.time()
+    entry["waiting_message"] = message
+    return entry
 
 
 def new_task(session_id, title):
@@ -179,6 +215,7 @@ def decide(event, sessions):
         if notification_type not in WAITING_NOTIFICATIONS:
             return None
         entry = ensure_entry(session_id, sessions, message)
+        mark_waiting(entry, message)
         return entry, "waiting", message, False
 
     if name == "Stop":
@@ -193,17 +230,30 @@ def decide(event, sessions):
         interactive = is_interactive_tool(tool)
         if name == "PreToolUse":
             if interactive:
-                return entry, "waiting", "等待你确认：{}".format(tool), False
+                message = "等待你确认：{}".format(tool)
+                mark_waiting(entry, message)
+                return entry, "waiting", message, False
+            entry.pop("waiting_since", None)
             return entry, "running", "调用工具 {}".format(tool), False
         failed, detail = tool_failure(event.get("tool_response"))
         if failed:
+            entry.pop("waiting_since", None)
             entry["terminal"] = True
             return entry, "error", "工具 {} 失败：{}".format(tool, detail), True
         if interactive and interaction_declined(event.get("tool_response")):
+            entry.pop("waiting_since", None)
             entry["terminal"] = True
             return entry, "idle", "已取消：{}".format(tool), True
         if interactive:
+            # 刚弹出的问题卡片还在等用户点击，工具就已经返回了：继续显示待确认
+            since = entry.get("waiting_since")
+            elapsed = time.time() - float(since) if since else STICKY_WAITING_SECONDS
+            if elapsed < STICKY_WAITING_SECONDS:
+                message = entry.get("waiting_message") or "等待你确认：{}".format(tool)
+                return entry, "waiting", message, False
+            entry.pop("waiting_since", None)
             return entry, "running", "已收到确认，继续执行", False
+        entry.pop("waiting_since", None)
         return entry, "running", "工具 {} 已完成".format(tool), False
 
     return None
@@ -257,6 +307,12 @@ def main():
         write_sessions(sessions)
         if result:
             entry, state, message, _terminal = result
+            append_hook_log(
+                event.get("hook_event_name"),
+                event.get("tool_name"),
+                state,
+                message,
+            )
             report(entry["taskId"], state, entry["title"], message)
     except Exception as exc:
         log("处理 Hook 失败：{}".format(exc))

@@ -80,7 +80,13 @@ def resolve_task_id(args) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="通知噼里啪啦")
-    parser.add_argument("--state", default="success", help="idle/thinking/running/waiting/success/error")
+    parser.add_argument(
+        "state_pos",
+        nargs="?",
+        default=None,
+        help="可省略 --state：直接写位置参数，如 `notify.py running`",
+    )
+    parser.add_argument("--state", default=None, help="idle/thinking/running/waiting/success/error")
     parser.add_argument("--title", default="豆包任务", help="任务标题")
     parser.add_argument("--message", default=None, help="提醒正文")
     parser.add_argument("--progress", type=float, default=None, help="进度 0~1，仅 running 有意义")
@@ -97,9 +103,9 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="只打印 JSON，不发请求")
     args = parser.parse_args()
 
-    state = args.state.strip().lower()
+    state = (args.state_pos or args.state or "success").strip().lower()
     if state not in VALID_STATES:
-        print(f"state 只能是 {' / '.join(sorted(VALID_STATES))}，收到: {args.state}", file=sys.stderr)
+        print(f"state 只能是 {' / '.join(sorted(VALID_STATES))}，收到: {state}", file=sys.stderr)
         return 1
 
     if args.progress is not None and not 0.0 <= args.progress <= 1.0:

@@ -35,6 +35,22 @@ description: Notify the local "噼里啪啦 / aipets" Chrome extension about AI 
 - 同一次任务从开始到结束复用同一个 `taskId`，使各状态在扩展端串成同一条任务历史。
 - 不要因为「用户没有明确要求通知」而跳过：引用即启用，状态变化即上报，完全是自动行为。
 
+### 必须照做的执行清单（最容易出错的地方）
+
+前两条是实测最高频的失败模式：**工具都跑起来了却没上报 `running`**、**活干完了却没上报 `success`**，宠物因此卡在错误状态。按下面五个动作点逐条执行，不要凭感觉：
+
+1. **动手前**：确定任务后、调用第一个工具之前，先发一次 `running`。
+2. **每次调用工具前**：读文件、跑命令、搜索、生成图片、写代码——每次开始新一轮操作时补发一次 `running`（同一 `taskId`，有进度就带 `progress`）。这一步是「工具在跑但宠物没动」的唯一解。
+3. **长任务**：单个任务超过 2 分钟还没收尾，每 2 分钟补发一次 `running`。桥有 3 分钟静默兜底（无任何事件会自动回落 `idle`），但兜底只是保险，不能代替主动上报。
+4. **回复发出前**：必须做一次**收尾上报**，二选一（见下一节）：`success` 或 `waiting`。绝不允许多轮对话结束时宠物还停在 `running`。
+5. **不回复的场合**：纯闲聊、只答一句话、任务被取消，收尾报 `idle`。
+
+硬性约束：
+
+- 一轮对话里**至少要有一头一尾**：`running`（或 `thinking`）开始，`success`/`waiting`/`idle` 结束。
+- 不允许只发一次 `running` 然后就不管了；也不允许只发 `success` 而中间全程没有任何 `running`。
+- 拿不准该报什么，就按「用户还需不需要做事」判断，别报 `thinking` 糊过去。
+
 ## 支持的状态
 
 | 状态 | 含义 | 扩展表现 |
@@ -191,10 +207,16 @@ Content-Type: application/json; charset=utf-8
 2. 从 ~/.aipets/config.json 读取 token。
 3. 同一任务开始时生成一次 taskId，格式为 <source>-<秒级时间戳>-<8位随机字符串>，后续状态更新复用这个 taskId。
 4. 根据当前客户端设置 source，例如 doubao 或 workbuddy。
-5. 生成本次请求 JSON，字段包括 token、taskId、source、state、title、message、ts。
+5. 生成本次请求 JSON，字段包括 token、taskId、source、state、label、title、message、ts。
 6. 向 http://127.0.0.1:8766/notify 发起 POST 请求，确保 body 是 UTF-8 字节（见「请求体编码（跨平台）」）；拿不准时用 \uXXXX 转义让请求体全 ASCII。
 7. 不要监听任务状态，不要读取窗口标题，不要读取剪贴板。
 8. 请求完成后，用一句话告诉用户通知结果。
+
+上报动作点（按此执行，不要凭感觉）：
+- 动手前发一次 running；
+- 每开始一轮工具调用再发一次 running，长任务每 2 分钟补一次；
+- 回复发出前必须收尾：要用户做事报 waiting，用户看完就行报 success，纯闲聊报 idle；
+- 一轮对话必须有一头一尾，禁止只发 running 不收尾。
 ```
 
 ## 提醒规则
@@ -207,6 +229,8 @@ Content-Type: application/json; charset=utf-8
 ## 注意事项
 
 - token 错误时本机桥返回 `401`。
+- **静默兜底**：`running`/`thinking` 之后如果 3 分钟没有任何新事件，本机桥会自动把宠物回落 `idle`（日志里写「宠物状态静默超过 180s，自动回落 idle」）。它只防最坏情况，不能当成正常收尾方式——只要看到宠物停在 `running`，说明 Agent 漏了收尾上报，应当立刻补一次 `success`/`waiting`/`idle`。
+- 收尾自检：发出回复前问自己一句「宠物现在还在 running 吗」，是就说明还没收尾。
 - 扩展未连接时，本机桥会缓存最近 20 条事件，扩展重连后补发。
 - 请求体必须是 UTF-8 字节，否则 `title`/`message` 里的中文会显示为 `?????`。各系统/客户端的具体做法见上方「请求体编码（跨平台）」。
 
@@ -218,5 +242,12 @@ Content-Type: application/json; charset=utf-8
 python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" --state running --title "任务标题" --message "说明" --task-id-file "$env:USERPROFILE\.aipets\current_task"
 ```
 
-参数：`--state`、`--title`、`--message`、`--label`（3~5 字来源名，如「豆包」「伙伴」）、`--progress 0~1`（仅 running 有意义）、`--source`、`--task-id`、`--task-id-file`、`--port`、`--token`、`--dry-run`。
+参数：`--state`（也可直接写位置参数，如 `notify.py running`）、`--title`、`--message`、`--label`（3~5 字来源名，如「豆包」「伙伴」）、`--progress 0~1`（仅 running 有意义）、`--source`、`--task-id`、`--task-id-file`、`--port`、`--token`、`--dry-run`。
 退出码：`0` 成功，`1` 参数错误，`2` token 无效（401），`3` 本机桥连不上。
+
+最短写法（推荐日常用，少打字就少漏报）：
+
+```powershell
+python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" running --title "任务标题"
+python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" success --title "任务标题"
+```

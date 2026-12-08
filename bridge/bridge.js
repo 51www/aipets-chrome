@@ -23,6 +23,26 @@ let overlayStartedAt = 0;
 let overlayClosing = false;
 let lastPetState = 'idle';
 let lastPetLabel = '';
+let staleTimer = null;
+// 静默兜底：Agent 忘了收尾时，running/thinking 静默太久自动回 idle，避免宠物永远在“干活”
+const STALE_IDLE_MS = Number(process.env.AIPETS_STALE_MS) || 3 * 60 * 1000;
+const BUSY_STATES = new Set(['thinking', 'running']);
+
+function armStaleWatchdog(state) {
+  if (staleTimer) {
+    clearTimeout(staleTimer);
+    staleTimer = null;
+  }
+  if (!BUSY_STATES.has(state)) return;
+  staleTimer = setTimeout(() => {
+    staleTimer = null;
+    if (!BUSY_STATES.has(lastPetState)) return;
+    log(`宠物状态静默超过 ${Math.round(STALE_IDLE_MS / 1000)}s，自动回落 idle`);
+    lastPetState = 'idle';
+    sendOverlay({ type: 'state', state: 'idle', label: '' });
+  }, STALE_IDLE_MS);
+  staleTimer.unref?.();
+}
 const eventQueue = [];
 
 const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extension://'));
@@ -113,6 +133,7 @@ function writeOverlayState(state, label) {
 function sendOverlay(message) {
   if (message?.type === 'state' && typeof message.state === 'string') {
     writeOverlayState(message.state, message.label);
+    armStaleWatchdog(message.state);
   }
   if (!overlayProcess?.stdin?.writable) return false;
   try {

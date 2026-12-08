@@ -564,42 +564,34 @@ body[data-state="thinking"] .bubbles {
   opacity: 1;
 }
 
-/* ---------- 工作：奔跑 + 喘气 ---------- */
+/* ---------- 工作：双手在身前敲打 + 轻微起伏 ---------- */
 
 body[data-state="running"] .pose {
-  transform: translateY(-1px) rotate(2.5deg);
+  transform: translateY(1px) rotate(0.8deg);
 }
 
 body[data-state="running"] .breath {
-  animation: run-bob 0.46s ease-in-out infinite;
-}
-
-body[data-state="running"] .leg.left {
-  animation: run-leg-l 0.46s ease-in-out infinite;
-}
-
-body[data-state="running"] .leg.right {
-  animation: run-leg-r 0.46s ease-in-out infinite;
+  animation: work-bob 0.62s ease-in-out infinite;
 }
 
 body[data-state="running"] .arm.left {
-  animation: run-arm-l 0.46s ease-in-out infinite;
+  animation: work-arm-l 0.34s ease-in-out infinite;
 }
 
 body[data-state="running"] .arm.right {
-  animation: run-arm-r 0.46s ease-in-out infinite;
+  animation: work-arm-r 0.34s ease-in-out infinite;
 }
 
 body[data-state="running"] .head {
-  transform: rotate(1.5deg);
+  animation: work-nod 0.62s ease-in-out infinite;
 }
 
 body[data-state="running"] .ear.left {
-  animation: ear-flap-l 0.46s ease-in-out infinite;
+  animation: ear-flap-l 0.9s ease-in-out infinite;
 }
 
 body[data-state="running"] .ear.right {
-  animation: ear-flap-r 0.46s ease-in-out infinite;
+  animation: ear-flap-r 0.9s ease-in-out infinite;
 }
 
 body[data-state="running"] .mouth-smile,
@@ -612,7 +604,7 @@ body[data-state="running"] .mouth-open {
 }
 
 body[data-state="running"] .mouth-open .m-open {
-  animation: pant 0.46s ease-in-out infinite;
+  animation: pant 0.95s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: 50% 40%;
 }
@@ -627,44 +619,24 @@ body[data-state="running"] .sweat {
 
 body[data-state="running"] .drop {
   fill: #8fd0f2;
-  animation: sweat-fly-l 1.15s ease-out infinite;
+  animation: sweat-fly-l 1.9s ease-out infinite;
   transform-box: fill-box;
   transform-origin: 50% 50%;
 }
 
 body[data-state="running"] .drop.d1 {
-  translate: 47px 60px;
+  translate: 47px 62px;
 }
 
 body[data-state="running"] .drop.d2 {
-  translate: 153px 52px;
+  translate: 153px 56px;
   animation-name: sweat-fly-r;
-  animation-delay: 0.55s;
+  animation-delay: 0.9s;
 }
 
+/* 打字状态下不用速度线 */
 body[data-state="running"] .lines {
-  opacity: 1;
-}
-
-body[data-state="running"] .lines path {
-  fill: none;
-  stroke: var(--state-color);
-  stroke-width: 3;
-  stroke-linecap: round;
-  opacity: 0.65;
-  animation: speed-line 0.46s linear infinite;
-}
-
-body[data-state="running"] .lines path:nth-child(2) {
-  animation-delay: 0.12s;
-}
-
-body[data-state="running"] .lines path:nth-child(3) {
-  animation-delay: 0.06s;
-}
-
-body[data-state="running"] .lines path:nth-child(4) {
-  animation-delay: 0.18s;
+  opacity: 0;
 }
 
 /* ---------- 等待：歪头招手 ---------- */
@@ -1097,10 +1069,14 @@ body[data-state="waiting"] .mark {
   50% { transform: scale(1.018, 1.03) rotate(1.2deg); }
 }
 
-@keyframes run-bob {
-  0%, 100% { transform: translateY(0) scale(1.01, 0.99); }
-  35% { transform: translateY(-9px) scale(0.99, 1.02); }
-  70% { transform: translateY(-2px) scale(1.005, 0.995); }
+@keyframes work-bob {
+  0%, 100% { transform: translateY(0) scale(1.006, 0.997); }
+  50% { transform: translateY(-3px) scale(0.997, 1.006); }
+}
+
+@keyframes work-nod {
+  0%, 100% { transform: rotate(0.6deg) translateY(0); }
+  50% { transform: rotate(-1.1deg) translateY(1px); }
 }
 
 @keyframes cheer {
@@ -1161,25 +1137,15 @@ body[data-state="waiting"] .mark {
   72% { transform: rotate(-4deg); }
 }
 
-@keyframes run-leg-l {
-  0%, 100% { transform: rotate(-11deg) translateY(-5px); }
-  50% { transform: rotate(7deg) translateY(1px); }
+/* 打字：两臂收到身前，爪子交替上下敲 */
+@keyframes work-arm-l {
+  0%, 100% { transform: translate(0, 0) rotate(-49deg); }
+  50% { transform: translate(0, -7px) rotate(-53deg); }
 }
 
-@keyframes run-leg-r {
-  0%, 100% { transform: rotate(7deg) translateY(1px); }
-  50% { transform: rotate(-11deg) translateY(-5px); }
-}
-
-/* 小跑摆臂：前摆时手臂向内收、抬高；后摆时向外甩、下沉 */
-@keyframes run-arm-l {
-  0%, 100% { transform: rotate(-24deg) translateY(-2px); }
-  50% { transform: rotate(14deg) translateY(3px); }
-}
-
-@keyframes run-arm-r {
-  0%, 100% { transform: rotate(14deg) translateY(3px); }
-  50% { transform: rotate(-24deg) translateY(-2px); }
+@keyframes work-arm-r {
+  0%, 100% { transform: translate(0, -7px) rotate(53deg); }
+  50% { transform: translate(0, 0) rotate(49deg); }
 }
 
 @keyframes ear-flap-l {

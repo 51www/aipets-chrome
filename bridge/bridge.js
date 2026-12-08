@@ -164,10 +164,13 @@ async function startOverlay() {
   try {
     overlayClosing = false;
     overlayStartedAt = Date.now();
+    // 独立进程：本机桥随扩展 service worker 休眠而重启，宠物不应该被一起带走
     const child = spawn(command, args, {
-      stdio: ['pipe', 'ignore', 'inherit'],
+      stdio: 'ignore',
+      detached: true,
       env: { ...process.env }
     });
+    child.unref();
     overlayProcess = child;
     child.on('error', (error) => {
       log(`悬浮宠物启动失败：${error.message}`);
@@ -181,8 +184,6 @@ async function startOverlay() {
         sendToExtension({ type: 'PET_STATUS', open: false, error: '悬浮宠物启动失败，请查看本机桥日志' });
       }
     });
-    child.stdin.on('error', () => {});
-
     const spawned = await waitForSpawn(child, 2500);
     if (!spawned) {
       overlayProcess = null;
@@ -216,13 +217,13 @@ function stopOverlay() {
   overlayClosing = true;
   const processToStop = overlayProcess;
   overlayProcess = null;
-  try {
-    processToStop.stdin.write(`${JSON.stringify({ type: 'close' })}\n`);
-  } catch {
-  }
   setTimeout(() => {
     try {
       processToStop.kill();
+    } catch {
+    }
+    try {
+      fs.rmSync(OVERLAY_ALIVE_FILE, { force: true });
     } catch {
     }
   }, 300);
@@ -450,18 +451,9 @@ function restartServer() {
 }
 
 function shutdown() {
-  if (overlayProcess) {
-    try {
-      overlayProcess.stdin.write(`${JSON.stringify({ type: 'close' })}\n`);
-    } catch {
-    }
-    try {
-      overlayProcess.kill();
-    } catch {
-    }
-    overlayProcess = null;
-  }
-
+  // 注意：不在这里杀宠物。扩展的 service worker 会周期性休眠/唤醒，本机桥跟着退出重启，
+  // 如果顺手把悬浮宠物一起带走，宠物就会反复重启，看起来像“失去控制”。
+  // 宠物只在 CLOSE_PET 或托盘菜单“退出”时关闭；桥重启后按心跳文件复用同一个实例。
   if (server) {
     server.close(() => process.exit(0));
   } else {

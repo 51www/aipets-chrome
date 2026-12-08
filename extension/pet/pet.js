@@ -14,7 +14,7 @@ const STATE_COPY = {
 
 const CAPTION_LINES = {
   thinking: ['让我想想…', '理一下思路', '马上就有答案'],
-  running: ['跑起来了！', '正在执行…', '再等我一下'],
+  running: ['开干啦！', '正在执行…', '嗒嗒嗒…'],
   waiting: ['等你确认～', '看一下这里', '需要你点点头']
 };
 

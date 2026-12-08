@@ -3,8 +3,6 @@
 
 脚本只做状态上报：从 stdin 读取 Hook JSON，POST http://127.0.0.1:<port>/notify。
 失败时只写 stderr，stdout 始终返回 {"continue": true}，不阻塞 Agent。
-
-安装方式见 docs/codebuddy-hook.md。
 """
 import json
 import os
@@ -28,6 +26,9 @@ HTTP_TIMEOUT = 1.5
 MAX_TITLE = 60
 STATE_TTL = 7 * 24 * 3600
 STATE_LIMIT = 200
+NOTIFICATION_RAW_PATH = os.path.join(AIPETS_DIR, "codebuddy_notification_raw.json")
+WAITING_NOTIFICATIONS = {"permission_prompt", "idle_prompt", "elicitation_dialog"}
+INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
 
 
 def log(message):
@@ -88,6 +89,45 @@ def new_task(session_id, title):
     }
 
 
+def ensure_entry(session_id, sessions, fallback_title):
+    entry = sessions.get(session_id)
+    if not entry or entry.get("terminal"):
+        title = clean_text((entry or {}).get("title"), fallback_title)
+        entry = new_task(session_id, title)
+        sessions[session_id] = entry
+    return entry
+
+
+def is_interactive_tool(name):
+    lowered = name.strip().lower()
+    return name in INTERACTIVE_TOOLS or lowered in {item.lower() for item in INTERACTIVE_TOOLS}
+
+
+def dump_notification(event):
+    # 首次捕获真实 Notification 字段；需要重新捕获时设置 AIPETS_HOOK_DEBUG=1
+    if os.path.exists(NOTIFICATION_RAW_PATH) and os.environ.get("AIPETS_HOOK_DEBUG") != "1":
+        return
+    safe = dict(event)
+    if isinstance(safe.get("session"), dict):
+        safe["session"] = "<omitted>"
+    save_json(NOTIFICATION_RAW_PATH, safe)
+    log("Notification 原始字段已写入 {}".format(NOTIFICATION_RAW_PATH))
+
+
+def interaction_declined(response):
+    try:
+        text = response if isinstance(response, str) else json.dumps(response, ensure_ascii=False)
+    except (TypeError, ValueError):
+        text = str(response)
+    lowered = text.lower()
+    return (
+        "declined to answer" in lowered
+        or "user declined" in lowered
+        or "user rejected" in lowered
+        or "rejected the plan" in lowered
+    )
+
+
 def tool_failure(response):
     if isinstance(response, dict):
         detail = response.get("error") or response.get("stderr") or ""
@@ -131,24 +171,39 @@ def decide(event, sessions):
     if name == "PreCompact":
         return None
 
+    if name == "Notification":
+        dump_notification(event)
+        notification_type = clean_text(event.get("notification_type"), "permission_prompt", 40)
+        message = clean_text(event.get("message"), "需要你确认或输入", 160)
+        log("Notification type={} message={}".format(notification_type, message[:80]))
+        if notification_type not in WAITING_NOTIFICATIONS:
+            return None
+        entry = ensure_entry(session_id, sessions, message)
+        return entry, "waiting", message, False
+
     if name == "Stop":
-        if not entry:
+        if not entry or entry.get("terminal"):
             return None
         entry["terminal"] = True
         return entry, "success", "任务已完成", True
 
     if name in ("PreToolUse", "PostToolUse"):
-        if not entry or entry.get("terminal"):
-            title = clean_text((entry or {}).get("title"), "CodeBuddy 任务")
-            entry = new_task(session_id, title)
-            sessions[session_id] = entry
+        entry = ensure_entry(session_id, sessions, "CodeBuddy 任务")
         tool = clean_text(event.get("tool_name"), "工具", 40)
+        interactive = is_interactive_tool(tool)
         if name == "PreToolUse":
+            if interactive:
+                return entry, "waiting", "等待你确认：{}".format(tool), False
             return entry, "running", "调用工具 {}".format(tool), False
         failed, detail = tool_failure(event.get("tool_response"))
         if failed:
             entry["terminal"] = True
             return entry, "error", "工具 {} 失败：{}".format(tool, detail), True
+        if interactive and interaction_declined(event.get("tool_response")):
+            entry["terminal"] = True
+            return entry, "idle", "已取消：{}".format(tool), True
+        if interactive:
+            return entry, "running", "已收到确认，继续执行", False
         return entry, "running", "工具 {} 已完成".format(tool), False
 
     return None

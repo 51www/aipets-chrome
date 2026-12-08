@@ -11,11 +11,21 @@
 | Hook 事件 | 上报 state | 说明 |
 |---|---|---|
 | `UserPromptSubmit` | `thinking` | 用户提交任务，标题取 prompt 前 60 字 |
-| `PreToolUse` | `running` | 每次工具调用前都会上报 |
-| `PostToolUse` | `running` / `error` | 工具正常完成报 running；检测到失败报 error |
-| `Stop` | `success` | Agent 响应结束 |
+| `PreToolUse` | `running` / `waiting` | 普通工具报 running；`AskUserQuestion`、`ExitPlanMode` 等交互工具报 waiting |
+| `PostToolUse` | `running` / `error` / `idle` | 工具完成报 running；失败报 error；用户拒绝回答/拒绝计划报 idle |
+| `Notification` | `waiting` | `permission_prompt`、`idle_prompt`、`elicitation_dialog` 报等待；`auth_success` 忽略 |
+| `Stop` | `success` | Agent 正常结束；若任务已处于 error/idle 等终态则不覆盖 |
 | `SessionStart` / `SessionEnd` | `idle` | 会话开始/结束，清理宠物状态 |
 | `PreCompact` | 不上报 | 上下文压缩与任务状态无关 |
+
+### 用户确认场景
+
+CodeBuddy 没有「用户点击确认」的独立回调，但这两个来源可以覆盖：
+
+- `Notification`：权限弹窗（`permission_prompt`，消息形如 `needs your permission to use <tool>`）、空闲等待输入（`idle_prompt`，约 60 秒无操作）、elicitation 弹窗（`elicitation_dialog`）都会触发。
+- 交互工具：`AskUserQuestion` 弹出问题前、`ExitPlanMode` 弹出计划确认前，`PreToolUse` 会触发，上报 `waiting`；用户回答或批准后 `PostToolUse` 回到 `running`，拒绝则报 `idle`。
+
+首次收到真实 `Notification` 时，脚本会把原始字段写入 `~/.aipets/codebuddy_notification_raw.json`（`session` 对象会被省略）。需要重新抓取时设置环境变量 `AIPETS_HOOK_DEBUG=1`。
 
 同一 `session_id` 复用同一个 `taskId`；新的 `UserPromptSubmit` 会开启新任务。映射保存在 `~/.aipets/codebuddy_hooks_state.json`。
 
@@ -90,6 +100,18 @@
         ]
       }
     ],
+    "Notification": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"C:/Users/<用户名>/.codebuddy/hooks/aipets_status.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "hooks": [
@@ -123,9 +145,19 @@ printf '%s' '{"hook_event_name":"UserPromptSubmit","session_id":"test-hook","pro
 
 脚本应输出 `{"continue": true}`，并可在 `~/.aipets/overlay-state.json` 看到 `"state":"thinking"`。随后发送 `Stop` 事件应变为 `success`，发送 `SessionEnd` 应变为 `idle`。
 
+验证等待确认的映射：
+
+```bash
+printf '%s' '{"hook_event_name":"Notification","session_id":"test-hook","notification_type":"permission_prompt","message":"needs your permission to use execute_command"}' | python3 /path/to/aipets-codebuddy-hook.py
+```
+
+宠物应变为 `waiting`；首次执行还会生成 `~/.aipets/codebuddy_notification_raw.json`，即真实 Hook 输入字段结构。交互工具可用 `PreToolUse` + `"tool_name":"AskUserQuestion"` 测试 `waiting`，再发对应的 `PostToolUse` 回到 `running`。
+
 ## 已知限制
 
-- `Stop` 只能判断「响应结束」，无法区分任务完成和向用户提问，因此统一上报 `success`；需要提醒用户确认时应由 Agent 额外上报 `waiting`。
-- 只上报工具名和任务标题摘要，不上报 prompt 全文或工具输出内容。
+- `Stop` 只能判断「响应结束」。如果确认弹窗已由 `Notification` / `AskUserQuestion` / `ExitPlanMode` 上报过 `waiting`，后续 `Stop` 不会覆盖；但自定义确认方式仍需 Agent 额外上报 `waiting`。
+- `PostToolUse` 的拒绝判断依赖返回文本中的 `declined to answer` / `user rejected` 等关键词，不同 CodeBuddy 版本可能要调整。
+- 只上报工具名、任务标题和 Notification 消息摘要，不上报 prompt 全文或工具输出内容。
 - Hook 上报失败只写 stderr，保证 Agent 流程不被阻塞。
 - 多个 Hook 并行执行且顺序不保证；本脚本不依赖事件顺序。
+- `Notification` 的真实字段首次出现时会写入 `~/.aipets/codebuddy_notification_raw.json`；若想重新捕获，设置 `AIPETS_HOOK_DEBUG=1`。

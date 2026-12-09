@@ -20,6 +20,7 @@ import socket
 import sys
 import threading
 import time
+import zlib
 
 try:
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -29,18 +30,22 @@ except Exception:
 AIPETS_DIR = os.path.join(os.path.expanduser("~"), ".aipets")
 CONFIG_PATH = os.path.join(AIPETS_DIR, "config.json")
 STATE_PATH = os.path.join(AIPETS_DIR, "codebuddy_hooks_state.json")
+# 每个会话独立一个状态文件：并发 Hook 不再抢同一份 JSON
+STATE_DIR = os.path.join(AIPETS_DIR, "codebuddy_hooks_state")
 DEFAULT_PORT = 8766
 SOURCE = "codebuddy"
 LABEL = "CodeBuddy"
 HTTP_TIMEOUT = 1.0
-DEADLINE_SECONDS = 2.0
+DEADLINE_SECONDS = 3.0
 MAX_TITLE = 60
 STATE_TTL = 7 * 24 * 3600
 STATE_LIMIT = 200
 NOTIFICATION_RAW_PATH = os.path.join(AIPETS_DIR, "codebuddy_notification_raw.json")
 HOOK_LOG_PATH = os.path.join(AIPETS_DIR, "codebuddy_hook.log")
 HOOK_LOG_LIMIT = 256 * 1024
-WAITING_NOTIFICATIONS = {"permission_prompt", "idle_prompt", "elicitation_dialog"}
+# idle_prompt 只是「这轮早结束了、你一直没说话」，没有任何按钮要按，
+# 不能当成「需要确认」——否则每 60 秒空闲就会让宠物自己跳到 waiting。
+WAITING_NOTIFICATIONS = {"permission_prompt", "elicitation_dialog"}
 INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
 PROCESS_STARTED_AT = time.time()
 
@@ -105,32 +110,97 @@ def load_json(path, fallback):
 
 
 def save_json(path, data):
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False)
-        os.replace(tmp, path)
-    except OSError as exc:
-        log("写入状态文件失败：{}".format(exc))
+    """并发安全的原子写：多个 Hook 进程同时写同一状态时不能共用 .tmp 文件名。"""
+    payload = json.dumps(data, ensure_ascii=False)
+    last_error = None
+    for attempt in range(3):
+        tmp = "{}.{}.{}.tmp".format(path, os.getpid(), os.urandom(4).hex())
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            last_error = exc
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            # Windows 上目标文件被另一个进程短暂占用时，os.replace 会抛 WinError 32/5
+            if attempt < 2:
+                time.sleep(0.02 * (attempt + 1))
+    log("写入状态文件失败：{}".format(last_error))
+
+
+def session_file_path(session_id):
+    """每个会话独立文件，不同 Hook 进程各写各的，没有共享文件争用。"""
+    key = str(session_id)
+    safe = "".join(char if (char.isalnum() or char in "-_") else "_" for char in key)[:60]
+    digest = "{:08x}".format(zlib.crc32(key.encode("utf-8", "replace")) & 0xFFFFFFFF)
+    return os.path.join(STATE_DIR, "{}-{}.json".format(safe or "unknown", digest))
 
 
 def read_sessions():
-    data = load_json(STATE_PATH, {})
-    sessions = data.get("sessions")
-    return sessions if isinstance(sessions, dict) else {}
-
-
-def write_sessions(sessions):
+    """兼容旧的整表文件；新格式逐个会话文件读取。"""
+    result = {}
+    legacy = load_json(STATE_PATH, {})
+    old = legacy.get("sessions")
+    if isinstance(old, dict):
+        result.update(old)
+    try:
+        names = os.listdir(STATE_DIR)
+    except OSError:
+        names = []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        entry = load_json(os.path.join(STATE_DIR, name), {})
+        key = entry.get("session_id")
+        if isinstance(key, str):
+            result[key] = entry
     now = time.time()
-    fresh = {
-        key: value for key, value in sessions.items()
-        if isinstance(value, dict) and now - float(value.get("ts") or 0) < STATE_TTL
-    }
-    if len(fresh) > STATE_LIMIT:
-        ordered = sorted(fresh.items(), key=lambda item: float(item[1].get("ts") or 0), reverse=True)
-        fresh = dict(ordered[:STATE_LIMIT])
-    save_json(STATE_PATH, {"sessions": fresh})
+    fresh = {}
+    for key, value in result.items():
+        if not isinstance(value, dict):
+            continue
+        try:
+            ts = float(value.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        if now - ts < STATE_TTL:
+            fresh[key] = value
+    return fresh
+
+
+def write_sessions(sessions, session_id=None):
+    if session_id is None:
+        return
+    entry = sessions.get(session_id)
+    if not isinstance(entry, dict):
+        return
+    payload = dict(entry)
+    payload["session_id"] = session_id
+    save_json(session_file_path(session_id), payload)
+
+    # 会话数量超限时按修改时间淘汰最旧的，避免无限增长
+    try:
+        names = [name for name in os.listdir(STATE_DIR) if name.endswith(".json")]
+        if len(names) > STATE_LIMIT:
+            ranked = []
+            for name in names:
+                full = os.path.join(STATE_DIR, name)
+                try:
+                    ranked.append((os.path.getmtime(full), full))
+                except OSError:
+                    pass
+            for _, full in sorted(ranked, reverse=True)[STATE_LIMIT:]:
+                try:
+                    os.unlink(full)
+                except OSError:
+                    pass
+    except OSError:
+        pass
 
 
 def clean_text(value, fallback, limit=MAX_TITLE):
@@ -347,9 +417,10 @@ def main():
         event = json.loads(raw or "{}")
         if not isinstance(event, dict):
             raise ValueError("Hook 输入不是 JSON 对象")
+        session_id = str(event.get("session_id") or "unknown")
         sessions = read_sessions()
         result = decide(event, sessions)
-        write_sessions(sessions)
+        write_sessions(sessions, session_id)
         if result:
             entry, state, message, _terminal = result
             append_hook_log(

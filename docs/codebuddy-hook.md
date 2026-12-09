@@ -13,7 +13,7 @@
 | `UserPromptSubmit` | `thinking` | 用户提交任务，标题取 prompt 前 60 字 |
 | `PreToolUse` | `running` | 工具即将执行；注意交互卡片点击确认后 CodeBuddy 才补发这个事件，不能拿它当「等用户点击」信号 |
 | `PostToolUse` | `running` / `error` / `idle` | 工具完成报 running；失败报 error；用户拒绝回答/拒绝计划报 idle |
-| `Notification` | `waiting` | `permission_prompt`、`idle_prompt`、`elicitation_dialog` 报等待；`auth_success` 忽略 |
+| `Notification` | `waiting` | `permission_prompt`、`elicitation_dialog` 报等待；`idle_prompt`（只是空闲无输入）、`auth_success` 忽略 |
 | `Stop` | `success` | Agent 正常结束；若任务已处于 error/idle 等终态则不覆盖 |
 | `SessionStart` / `SessionEnd` | `idle` | 会话开始/结束，清理宠物状态 |
 | `PreCompact` | 不上报 | 上下文压缩与任务状态无关 |
@@ -25,11 +25,11 @@ CodeBuddy 的确认卡片（`AskUserQuestion` 问题卡、`ExitPlanMode` 计划�
 - 卡片等待由本机桥负责：Hook 每次上报都会带上 `transcript_path`，桥打开该会话转录（`~/.codebuddy/projects/<项目>/<会话>.jsonl`）并增量读取，
   - 出现 `{"type":"function_call","name":"AskUserQuestion"|"ExitPlanMode"|"ask_followup_question","callId":...}` → 立刻报 `waiting`（卡片一出现就变）；
   - 出现同一 `callId` 的 `{"type":"function_call_result",...}` → 报 `running`（用户已点完）。
-- `Notification` 仍然保留：权限弹窗（`permission_prompt`）、空闲等待输入（`idle_prompt`）、elicitation 弹窗（`elicitation_dialog`）会报 `waiting`；`auth_success` 忽略。
+- `Notification` 仍然保留：权限弹窗（`permission_prompt`）、elicitation 弹窗（`elicitation_dialog`）会报 `waiting`；`idle_prompt` 不报——它表示「这轮早结束了、你一直没输入」，没有任何按钮要按，报 `waiting` 会导致宠物在无人操作时自己跳到「需要确认」。`auth_success` 也忽略。
 
 首次收到真实 `Notification` 时，脚本会把原始字段写入 `~/.aipets/codebuddy_notification_raw.json`（`session` 对象会被省略）。需要重新抓取时设置环境变量 `AIPETS_HOOK_DEBUG=1`。
 
-同一 `session_id` 复用同一个 `taskId`；新的 `UserPromptSubmit` 会开启新任务。映射保存在 `~/.aipets/codebuddy_hooks_state.json`。
+同一 `session_id` 复用同一个 `taskId`；新的 `UserPromptSubmit` 会开启新任务。映射按会话保存在 `~/.aipets/codebuddy_hooks_state/<session>.json`，每个 Hook 只写自己的会话文件；旧的整表文件 `~/.aipets/codebuddy_hooks_state.json` 只兼容读取，不再写入。
 
 ## 排查「宠物没变」
 
@@ -66,10 +66,12 @@ Hook 是旁路观察者，任何失败都不应该打断 Agent。CodeBuddy 的�
 所以脚本做了三层兜底：
 
 1. **输出恒定**：任何异常（含 `BaseException`）都只让流程落到最后的 `{"continue": true}`，绝不输出 `continue:false` / `decision:block`。
-2. **硬超时**：`DEADLINE_SECONDS = 2` 的守护线程，到点无论卡在 stdin、socket 还是磁盘，都打印放行并 `exit(0)`。实测 stdin 永不关闭时 2.3 秒退出、退出码 0、输出 `{"continue": true}`。
+2. **硬超时**：`DEADLINE_SECONDS = 3` 的守护线程，到点无论卡在 stdin、socket 还是磁盘，都打印放行并 `exit(0)`（仍低于 CodeBuddy 的 5 秒超时）。实测 stdin 永不关闭时能按时退出、退出码 0、输出 `{"continue": true}`。
 3. **不写 stderr**：所有诊断只落 `~/.aipets/codebuddy_hook.log`（`note=...` 行），因为 stderr 会被 CodeBuddy 当成消息塞进上下文；需要实时看时才设 `AIPETS_HOOK_DEBUG=1`。
 
 另外两个性能取舍：上报用 `socket` 直连而不是 `urllib`（后者会初始化 ssl 和 Windows 证书库），启动用 `python -S` 跳过 site 初始化——本机实测解释器启动从 0.85~2.3 秒降到 0.15~0.2 秒，这是之前出现「Hook timed out after 5000ms」拦掉工具调用的根因。
+
+状态文件按会话拆成 `~/.aipets/codebuddy_hooks_state/<session>.json`，并发 Hook 各写各的文件，不会因多个进程拿旧整表覆盖而丢映射。临时文件用「PID + 随机数」命名并在 Windows 文件占用时重试 3 次，避免共用 `.tmp` 导致 `WinError 32/5`；超过 200 个会话时按修改时间淘汰最旧的，TTL 为 7 天。旧的单文件仍会被读取兼容，但不再写入。硬超时保持 3 秒，远低于 CodeBuddy 的 5 秒。
 
 ## 安装步骤
 
@@ -79,7 +81,7 @@ Hook 是旁路观察者，任何失败都不应该打断 Agent。CodeBuddy 的�
 2. 编辑 CodeBuddy 配置文件（用户级 `~/.codebuddy/settings.json`，或项目级 `<workspace>/.codebuddy/settings.json`），把下面的 `hooks` 合并进去。
    - Windows 示例使用 `python -S`，macOS / Linux 把命令改成 `python3 -S` 并换成绝对路径。
    - 必须带 `-S`：Windows 上 `site` 初始化会让解释器启动慢 4~10 倍，是国内机器上「Hook timed out after 5000ms」拦掉工具调用的主因。
-   - `timeout` 建议 5 秒；脚本内部 2 秒硬超时、socket 上报超时 1 秒，即使卡住也会被兜底放行。
+   - `timeout` 建议 5 秒；脚本内部 3 秒硬超时、socket 上报超时 1 秒，即使卡住也会被兜底放行。
 3. 重启 CodeBuddy（或新开会话）使 Hook 生效（Hook 命令在会话启动时加载，改完必须重开会话）。
 4. 确认本机桥已启动（扩展 popup 显示「已连接」），否则上报会被跳过或缓存。
 

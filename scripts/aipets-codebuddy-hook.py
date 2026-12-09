@@ -31,10 +31,6 @@ HOOK_LOG_PATH = os.path.join(AIPETS_DIR, "codebuddy_hook.log")
 HOOK_LOG_LIMIT = 256 * 1024
 WAITING_NOTIFICATIONS = {"permission_prompt", "idle_prompt", "elicitation_dialog"}
 INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
-# 交互工具常常「秒回」：问题卡片刚交给界面就触发 PostToolUse，
-# 若此时立刻回落 running，等待状态存在不到 1 秒，肉眼根本看不见。
-# 因此 2 秒内返回的 PostToolUse 视为界面仍在等用户操作，继续报 waiting。
-STICKY_WAITING_SECONDS = 2.0
 
 
 def log(message):
@@ -108,12 +104,6 @@ def append_hook_log(event_name, tool_name, state, message):
             handle.write(line)
     except OSError:
         pass
-
-
-def mark_waiting(entry, message):
-    entry["waiting_since"] = time.time()
-    entry["waiting_message"] = message
-    return entry
 
 
 def new_task(session_id, title):
@@ -215,7 +205,6 @@ def decide(event, sessions):
         if notification_type not in WAITING_NOTIFICATIONS:
             return None
         entry = ensure_entry(session_id, sessions, message)
-        mark_waiting(entry, message)
         return entry, "waiting", message, False
 
     if name == "Stop":
@@ -229,37 +218,24 @@ def decide(event, sessions):
         tool = clean_text(event.get("tool_name"), "工具", 40)
         interactive = is_interactive_tool(tool)
         if name == "PreToolUse":
-            if interactive:
-                message = "等待你确认：{}".format(tool)
-                mark_waiting(entry, message)
-                return entry, "waiting", message, False
-            entry.pop("waiting_since", None)
+            # 注意：CodeBuddy 的交互卡片在弹出时不发 Hook，PreToolUse 是用户点完才补发的，
+            # 所以这里不能报 waiting（否则会「点完才显示待确认」），卡片等待由本机桥盯转录负责。
             return entry, "running", "调用工具 {}".format(tool), False
         failed, detail = tool_failure(event.get("tool_response"))
         if failed:
-            entry.pop("waiting_since", None)
             entry["terminal"] = True
             return entry, "error", "工具 {} 失败：{}".format(tool, detail), True
         if interactive and interaction_declined(event.get("tool_response")):
-            entry.pop("waiting_since", None)
             entry["terminal"] = True
             return entry, "idle", "已取消：{}".format(tool), True
         if interactive:
-            # 刚弹出的问题卡片还在等用户点击，工具就已经返回了：继续显示待确认
-            since = entry.get("waiting_since")
-            elapsed = time.time() - float(since) if since else STICKY_WAITING_SECONDS
-            if elapsed < STICKY_WAITING_SECONDS:
-                message = entry.get("waiting_message") or "等待你确认：{}".format(tool)
-                return entry, "waiting", message, False
-            entry.pop("waiting_since", None)
             return entry, "running", "已收到确认，继续执行", False
-        entry.pop("waiting_since", None)
         return entry, "running", "工具 {} 已完成".format(tool), False
 
     return None
 
 
-def report(task_id, state, title, message):
+def report(task_id, state, title, message, transcript_path=None):
     config = load_json(CONFIG_PATH, {})
     token = os.environ.get("AIPETS_TOKEN") or config.get("token")
     if not token:
@@ -280,6 +256,9 @@ def report(task_id, state, title, message):
         "message": message,
         "ts": int(time.time()),
     }
+    # 会话转录路径给本机桥，用来在确认卡片弹出（而不是点击后）就切到待确认
+    if isinstance(transcript_path, str) and transcript_path:
+        payload["transcriptPath"] = transcript_path
     request = urllib.request.Request(
         "http://127.0.0.1:{}/notify".format(port),
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -313,7 +292,13 @@ def main():
                 state,
                 message,
             )
-            report(entry["taskId"], state, entry["title"], message)
+            report(
+                entry["taskId"],
+                state,
+                entry["title"],
+                message,
+                event.get("transcript_path"),
+            )
     except Exception as exc:
         log("处理 Hook 失败：{}".format(exc))
     print(json.dumps({"continue": True}, ensure_ascii=False))

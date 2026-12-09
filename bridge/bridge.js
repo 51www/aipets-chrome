@@ -45,6 +45,114 @@ function armStaleWatchdog(state) {
 }
 const eventQueue = [];
 
+/* 交互确认卡片：CodeBuddy 在卡片弹出时不发任何 Hook，点击确认后才补一个 PreToolUse，
+   所以只靠 Hook 永远只能「点完才变待确认」。这里改盯会话转录：
+   模型一发出交互工具调用（卡片出现）就报 waiting，结果写回（用户点完）报 running。 */
+const INTERACTIVE_TOOL_NAMES = new Set(['askuserquestion', 'ask_followup_question', 'exitplanmode']);
+const TRANSCRIPT_POLL_MS = 400;
+const transcript = { path: '', listener: null, offset: 0, remainder: '', pending: new Set() };
+
+function stopTranscriptWatch() {
+  if (transcript.path && transcript.listener) {
+    fs.unwatchFile(transcript.path, transcript.listener);
+  }
+  transcript.path = '';
+  transcript.listener = null;
+}
+
+function watchTranscript(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return;
+  let resolved;
+  try {
+    resolved = path.resolve(filePath);
+  } catch {
+    return;
+  }
+  if (resolved === transcript.path) return;
+  stopTranscriptWatch();
+  transcript.path = resolved;
+  transcript.remainder = '';
+  transcript.pending.clear();
+  // 只关心新写入的行，历史记录直接跳过
+  try {
+    transcript.offset = fs.statSync(resolved).size;
+  } catch {
+    transcript.offset = 0;
+  }
+  transcript.listener = () => readTranscript();
+  fs.watchFile(resolved, { interval: TRANSCRIPT_POLL_MS }, transcript.listener);
+  log(`开始监视会话转录：${resolved}`);
+}
+
+function readTranscript() {
+  if (!transcript.path) return;
+  let stat;
+  try {
+    stat = fs.statSync(transcript.path);
+  } catch {
+    return;
+  }
+  if (stat.size < transcript.offset) {
+    // 转录被压缩或重写，丢掉偏移，避免把历史当成新事件
+    transcript.offset = stat.size;
+    transcript.remainder = '';
+    return;
+  }
+  if (stat.size === transcript.offset) return;
+  let chunk;
+  try {
+    const length = stat.size - transcript.offset;
+    const buffer = Buffer.allocUnsafe(length);
+    const fd = fs.openSync(transcript.path, 'r');
+    try {
+      fs.readSync(fd, buffer, 0, length, transcript.offset);
+    } finally {
+      fs.closeSync(fd);
+    }
+    chunk = buffer.toString('utf8');
+  } catch {
+    return;
+  }
+  transcript.offset = stat.size;
+  const lines = (transcript.remainder + chunk).split('\n');
+  transcript.remainder = lines.pop() || '';
+  lines.forEach(handleTranscriptLine);
+}
+
+function handleTranscriptLine(line) {
+  const text = String(line || '').trim();
+  if (!text) return;
+  let entry;
+  try {
+    entry = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (!entry || typeof entry !== 'object') return;
+
+  if (entry.type === 'function_call') {
+    const name = String(entry.name || '');
+    if (!INTERACTIVE_TOOL_NAMES.has(name.toLowerCase())) return;
+    if (entry.callId) transcript.pending.add(entry.callId);
+    log(`确认卡片已弹出：${name}`);
+    setPetState('waiting', '等你确认');
+    return;
+  }
+
+  if (entry.type === 'function_call_result') {
+    if (!entry.callId || !transcript.pending.has(entry.callId)) return;
+    transcript.pending.delete(entry.callId);
+    log(`确认卡片已处理：${entry.name || entry.callId}`);
+    setPetState('running', '已收到确认');
+  }
+}
+
+function setPetState(state, label) {
+  lastPetState = state;
+  lastPetLabel = label || '';
+  sendOverlay({ type: 'state', state, label: lastPetLabel });
+}
+
 const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extension://'));
 // Windows 下 Electron 悬浮窗读不到父进程的 stdin，状态通过这个小文件传递
 const OVERLAY_STATE_FILE = path.join(os.homedir(), '.aipets', 'overlay-state.json');
@@ -441,9 +549,8 @@ async function handleRequest(request, response) {
   }
 
   queueEvent(event);
-  lastPetState = event.state;
-  lastPetLabel = event.label || '';
-  sendOverlay({ type: 'state', state: event.state, label: lastPetLabel });
+  watchTranscript(input?.transcriptPath);
+  setPetState(event.state, event.label);
   const delivered = sendToExtension({ type: 'TASK_EVENT', payload: event });
   sendJson(response, 200, {
     ok: true,

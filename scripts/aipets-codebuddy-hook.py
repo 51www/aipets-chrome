@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 """CodeBuddy Hook: 把会话/工具事件上报到噼里啪啦本机桥。
 
-脚本只做状态上报：从 stdin 读取 Hook JSON，POST http://127.0.0.1:<port>/notify。
-失败时只写 stderr，stdout 始终返回 {"continue": true}，不阻塞 Agent。
+Hook 是旁路观察者，绝不能影响 Agent 本身，因此脚本遵守三条硬约束：
+
+1. stdout 永远只输出 {"continue": true}。CodeBuddy 只要读到它就会放行，
+   即使退出码非 0（源码里 allowed 先看退出码，再被 stdout 的 continue 覆盖）。
+2. 超过 DEADLINE_SECONDS 直接输出放行并 exit(0)。CodeBuddy 对 Hook 的超时是按
+   “阻止操作”处理的（allowed:false），卡在 stdin、网络或磁盘上就会拦掉当前工具调用。
+3. 诊断信息只写 ~/.aipets/codebuddy_hook.log，不往 stderr 输出——stderr 会被当消息
+   塞进 Agent 上下文，桥没起来时会变成刷屏噪音。设 AIPETS_HOOK_DEBUG=1 才打 stderr。
+
+上报本身不走 urllib（会连带初始化 ssl 与 Windows 证书库），直接开本地 socket；
+脚本只用标准库，建议用 `python -S` 启动：跳过 site 初始化在本机快 4~10 倍，
+否则光解释器启动就可能逼近 CodeBuddy 的 5 秒超时。
 """
 import json
 import os
-import secrets
+import socket
 import sys
+import threading
 import time
-import urllib.request
 
 try:
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-except AttributeError:
+except Exception:
     pass
 
 AIPETS_DIR = os.path.join(os.path.expanduser("~"), ".aipets")
@@ -22,7 +32,8 @@ STATE_PATH = os.path.join(AIPETS_DIR, "codebuddy_hooks_state.json")
 DEFAULT_PORT = 8766
 SOURCE = "codebuddy"
 LABEL = "CodeBuddy"
-HTTP_TIMEOUT = 1.5
+HTTP_TIMEOUT = 1.0
+DEADLINE_SECONDS = 2.0
 MAX_TITLE = 60
 STATE_TTL = 7 * 24 * 3600
 STATE_LIMIT = 200
@@ -31,10 +42,57 @@ HOOK_LOG_PATH = os.path.join(AIPETS_DIR, "codebuddy_hook.log")
 HOOK_LOG_LIMIT = 256 * 1024
 WAITING_NOTIFICATIONS = {"permission_prompt", "idle_prompt", "elicitation_dialog"}
 INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
+PROCESS_STARTED_AT = time.time()
+
+
+def emit_continue():
+    """唯一允许写 stdout 的内容。"""
+    try:
+        sys.stdout.write('{"continue": true}\n')
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
+def start_deadline():
+    """兜底计时器：到点直接放行退出。daemon 线程，正常结束时随进程一起消失。"""
+    def bail():
+        time.sleep(DEADLINE_SECONDS)
+        emit_continue()
+        os._exit(0)
+
+    try:
+        threading.Thread(target=bail, name="aipets-hook-deadline", daemon=True).start()
+    except Exception:
+        pass
+
+
+def log_enabled():
+    return os.environ.get("AIPETS_HOOK_LOG") != "0"
+
+
+def append_line(line):
+    try:
+        os.makedirs(AIPETS_DIR, exist_ok=True)
+        if os.path.exists(HOOK_LOG_PATH) and os.path.getsize(HOOK_LOG_PATH) > HOOK_LOG_LIMIT:
+            with open(HOOK_LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
+                tail = handle.read()[-(HOOK_LOG_LIMIT // 2):]
+            with open(HOOK_LOG_PATH, "w", encoding="utf-8") as handle:
+                handle.write(tail)
+        with open(HOOK_LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write(line)
+    except OSError:
+        pass
 
 
 def log(message):
-    print("[aipets-hook] {}".format(message), file=sys.stderr)
+    if os.environ.get("AIPETS_HOOK_DEBUG") == "1":
+        try:
+            print("[aipets-hook] {}".format(message), file=sys.stderr)
+        except Exception:
+            pass
+    if log_enabled():
+        append_line("{} note={}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), message))
 
 
 def load_json(path, fallback):
@@ -84,31 +142,21 @@ def clean_text(value, fallback, limit=MAX_TITLE):
 
 def append_hook_log(event_name, tool_name, state, message):
     """每次上报留一行痕迹，方便排查「宠物没变」；设置 AIPETS_HOOK_LOG=0 可关闭。"""
-    if os.environ.get("AIPETS_HOOK_LOG") == "0":
+    if not log_enabled():
         return
-    line = "{} event={} tool={} state={} msg={}\n".format(
+    append_line("{} event={} tool={} state={} run_ms={} msg={}\n".format(
         time.strftime("%Y-%m-%d %H:%M:%S"),
         event_name or "-",
         tool_name or "-",
         state,
+        int((time.time() - PROCESS_STARTED_AT) * 1000),
         message,
-    )
-    try:
-        os.makedirs(AIPETS_DIR, exist_ok=True)
-        if os.path.exists(HOOK_LOG_PATH) and os.path.getsize(HOOK_LOG_PATH) > HOOK_LOG_LIMIT:
-            with open(HOOK_LOG_PATH, "r", encoding="utf-8", errors="replace") as handle:
-                tail = handle.read()[-(HOOK_LOG_LIMIT // 2):]
-            with open(HOOK_LOG_PATH, "w", encoding="utf-8") as handle:
-                handle.write(tail)
-        with open(HOOK_LOG_PATH, "a", encoding="utf-8") as handle:
-            handle.write(line)
-    except OSError:
-        pass
+    ))
 
 
 def new_task(session_id, title):
     return {
-        "taskId": "codebuddy-{}-{}".format(int(time.time()), secrets.token_hex(4)),
+        "taskId": "codebuddy-{}-{}".format(int(time.time()), os.urandom(4).hex()),
         "title": title or "CodeBuddy 任务",
         "ts": int(time.time()),
         "terminal": False,
@@ -235,6 +283,31 @@ def decide(event, sessions):
     return None
 
 
+def post_json(port, payload):
+    """本地 HTTP POST。用 socket 直连，避免 urllib 拉起 ssl 与证书库拖慢启动。"""
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    head = (
+        "POST /notify HTTP/1.1\r\n"
+        "Host: 127.0.0.1:{}\r\n"
+        "Content-Type: application/json; charset=utf-8\r\n"
+        "Content-Length: {}\r\n"
+        "Connection: close\r\n\r\n"
+    ).format(port, len(body)).encode("ascii")
+    with socket.create_connection(("127.0.0.1", port), timeout=HTTP_TIMEOUT) as conn:
+        conn.sendall(head + body)
+        chunks = []
+        total = 0
+        while True:
+            chunk = conn.recv(4096)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+            if total > 8192:
+                break
+    return b"".join(chunks).decode("utf-8", "replace")
+
+
 def report(task_id, state, title, message, transcript_path=None):
     config = load_json(CONFIG_PATH, {})
     token = os.environ.get("AIPETS_TOKEN") or config.get("token")
@@ -259,23 +332,16 @@ def report(task_id, state, title, message, transcript_path=None):
     # 会话转录路径给本机桥，用来在确认卡片弹出（而不是点击后）就切到待确认
     if isinstance(transcript_path, str) and transcript_path:
         payload["transcriptPath"] = transcript_path
-    request = urllib.request.Request(
-        "http://127.0.0.1:{}/notify".format(port),
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json; charset=utf-8"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
-            body = response.read().decode("utf-8", "replace")
-        result = json.loads(body) if body else {}
-        if not result.get("ok"):
-            log("桥返回失败：{}".format(body[:200]))
+        raw = post_json(port, payload)
+        if '"ok":true' not in raw.replace(" ", "").replace("\n", ""):
+            log("桥返回异常：{}".format(raw[-160:]))
     except Exception as exc:
-        log("上报失败（不影响 Agent）：{}".format(exc))
+        log("上报失败：{}".format(exc))
 
 
 def main():
+    start_deadline()
     try:
         raw = sys.stdin.buffer.read().decode("utf-8", "replace")
         event = json.loads(raw or "{}")
@@ -299,9 +365,9 @@ def main():
                 message,
                 event.get("transcript_path"),
             )
-    except Exception as exc:
+    except BaseException as exc:
         log("处理 Hook 失败：{}".format(exc))
-    print(json.dumps({"continue": True}, ensure_ascii=False))
+    emit_continue()
     return 0
 
 

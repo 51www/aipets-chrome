@@ -94,11 +94,14 @@
 
       // ---- 2. 颈支点：头部再多偏一点，落在腰部动作之后，形成跟随 ----
       float wn = smoothstep(0.74, 1.0, h);
-      float nod = sin(uT * 0.86 - 0.55) * 0.052 * uAmp * wn + uEv.y * wn;
+      float ph = uT * 0.86 - 0.55;
+      float nod = sin(ph) * 0.062 * uAmp * wn + uEv.y * wn;
       vec2 r = uv - vec2(uCx, uNeck);
       float sn = sin(nod);
       float cn = cos(nod);
       uv = vec2(uCx, uNeck) + vec2(r.x * cn - r.y * sn, r.x * sn + r.y * cn);
+      // 歪头之外再来一点真·点头：整颗头沿颈轴微沉，跟歪头错开四分之一拍
+      uv.y += sin(ph + 1.55) * 0.009 * uAmp * wn + uEv.y * 0.35 * wn;
 
       // ---- 3. 发丝：相位最晚，幅度最大，只有头顶/马尾这一段 ----
       float wh = smoothstep(0.66, 1.0, h);
@@ -331,11 +334,12 @@
       const a = amp * motion;
       const b = breath * motion;
       const bend = Math.sin(tt * 0.86) * 0.048 * a;
-      const nod = Math.sin(tt * 0.86 - 0.55) * 0.052 * a;
+      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a;
       const ex = evNow[0] * a;
       const ey = evNow[1] * a;
       const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b + ey * 0.55;
+      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b
+        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 + ey * 0.55;
       const petH = canvas.clientHeight || 400;
       halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
     }

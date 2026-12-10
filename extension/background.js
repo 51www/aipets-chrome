@@ -33,6 +33,20 @@ const ICON_COLORS = {
   error: '#c85a4f'
 };
 
+// 内置宠物窗口：100% 时 200×280，随尺寸百分比等比放大，但不超出屏幕工作区
+const PET_WINDOW_BASE = { width: 200, height: 280 };
+
+function petWindowDims(percent, area) {
+  const scale = Math.max(1, Number(percent) || 100) / 100;
+  const width = Math.round(PET_WINDOW_BASE.width * scale);
+  const height = Math.round(PET_WINDOW_BASE.height * scale);
+  if (!area) return { width, height };
+  return {
+    width: Math.min(width, Math.max(PET_WINDOW_BASE.width, area.width - 40)),
+    height: Math.min(height, Math.max(PET_WINDOW_BASE.height, area.height - 40))
+  };
+}
+
 let nativePort = null;
 let intentionalDisconnect = false;
 let petOpen = false;
@@ -109,6 +123,17 @@ async function setConfig(partial) {
 
   if (nativePort && current.port !== next.port) {
     nativePort.postMessage({ type: 'SET_CONFIG', config: { port: next.port } });
+  }
+
+  // 悬浮宠物是独立进程，外观变化要经本机桥中转一次
+  if (nativePort && (current.petSize !== next.petSize || current.petMotion !== next.petMotion)) {
+    try {
+      nativePort.postMessage({
+        type: 'PET_CONFIG',
+        config: { petSize: next.petSize, petMotion: next.petMotion }
+      });
+    } catch {
+    }
   }
 
   return next;
@@ -542,6 +567,26 @@ async function isNativeOverlaySupported() {
   return nativeOverlaySupportedCache;
 }
 
+async function applyPetWindowSize(config) {
+  if (!config?.petWindowId) return;
+  let area = null;
+  try {
+    const displays = await chrome.system.display.getInfo();
+    area = displays[0]?.workArea || null;
+  } catch {
+  }
+  const dim = petWindowDims(config.petSize, area);
+  try {
+    const current = await chrome.windows.get(config.petWindowId);
+    const update = { width: dim.width, height: dim.height };
+    // 保持右下角不动，避免放大时宠物跳走
+    if (Number.isFinite(current.left)) update.left = Math.max(area ? area.left : 0, current.left + current.width - dim.width);
+    if (Number.isFinite(current.top)) update.top = Math.max(area ? area.top : 0, current.top + current.height - dim.height);
+    await chrome.windows.update(config.petWindowId, update);
+  } catch {
+  }
+}
+
 async function openBuiltInPet() {
   const config = await getConfig();
 
@@ -555,22 +600,26 @@ async function openBuiltInPet() {
     }
   }
 
+  // 内置宠物窗口按当前百分比开，给放大后的宠物留够空间
+  let area = null;
+  try {
+    const displays = await chrome.system.display.getInfo();
+    area = displays[0]?.workArea || null;
+  } catch {
+  }
+
+  const dim = petWindowDims(config.petSize, area);
   const createData = {
     url: chrome.runtime.getURL('pet/pet.html'),
     type: 'popup',
-    width: 200,
-    height: 280,
+    width: dim.width,
+    height: dim.height,
     focused: false
   };
 
-  try {
-    const displays = await chrome.system.display.getInfo();
-    const area = displays[0]?.workArea;
-    if (area) {
-      createData.left = area.left + area.width - 220;
-      createData.top = area.top + area.height - 300;
-    }
-  } catch {
+  if (area) {
+    createData.left = area.left + area.width - dim.width - 20;
+    createData.top = area.top + area.height - dim.height - 20;
   }
 
   const window = await chrome.windows.create(createData);
@@ -642,6 +691,8 @@ async function handleExtensionMessage(message) {
 
     case 'UPDATE_CONFIG': {
       const next = await setConfig(message.config || {});
+      await broadcast('CONFIG_UPDATED', { config: next });
+      await applyPetWindowSize(next);
       return { ok: true, config: next };
     }
 
@@ -660,6 +711,17 @@ async function handleExtensionMessage(message) {
     }
 
     case 'OPEN_PET': {
+      // 先把外观配置推给本机桥，悬浮窗启动时才能按正确档位开窗
+      const current = await getConfig();
+      if (nativePort) {
+        try {
+          nativePort.postMessage({
+            type: 'PET_CONFIG',
+            config: { petSize: current.petSize, petMotion: current.petMotion }
+          });
+        } catch {
+        }
+      }
       const windowId = await openPet();
       return { ok: true, windowId };
     }

@@ -6,9 +6,33 @@ export const DEFAULT_CONFIG = {
   dndStart: '23:00',
   dndEnd: '08:00',
   petSkin: 'default',
+  petSize: 100,
+  petMotion: 'normal',
   bridgeEnabled: false,
   petWindowId: null
 };
+
+/* 宠物尺寸：百分比连续调节，100 = 一期大小（166px），最大 300 */
+export const PET_SIZE_BASE = 166;
+export const PET_SIZE_MIN = 100;
+export const PET_SIZE_MAX = 300;
+export const PET_SIZE_STEP = 5;
+// 兼容旧配置里的三档字符串
+const LEGACY_PET_SIZES = { small: 100, medium: 115, large: 130 };
+
+export function normalizePetSize(value) {
+  const legacy = LEGACY_PET_SIZES[String(value)];
+  const numeric = Number(legacy ?? value);
+  if (!Number.isFinite(numeric)) return DEFAULT_CONFIG.petSize;
+  const clamped = Math.min(PET_SIZE_MAX, Math.max(PET_SIZE_MIN, numeric));
+  return Math.round(clamped / PET_SIZE_STEP) * PET_SIZE_STEP;
+}
+
+export function petSizePx(percent) {
+  return Math.round((PET_SIZE_BASE * normalizePetSize(percent)) / 100);
+}
+
+export const PET_MOTIONS = new Set(['quiet', 'normal', 'lively']);
 
 export const SUPPORTED_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
 export const ACTIVE_STATES = new Set(['thinking', 'running', 'waiting']);
@@ -22,6 +46,8 @@ export function normalizeConfig(input = {}) {
     ...input,
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
     volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_CONFIG.volume,
+    petSize: normalizePetSize(input.petSize ?? DEFAULT_CONFIG.petSize),
+    petMotion: PET_MOTIONS.has(input.petMotion) ? input.petMotion : DEFAULT_CONFIG.petMotion,
     soundEnabled: Boolean(input.soundEnabled ?? DEFAULT_CONFIG.soundEnabled),
     bridgeEnabled: Boolean(input.bridgeEnabled ?? DEFAULT_CONFIG.bridgeEnabled)
   };

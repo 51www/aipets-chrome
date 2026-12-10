@@ -157,6 +157,8 @@ const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extensi
 // Windows 下 Electron 悬浮窗读不到父进程的 stdin，状态通过这个小文件传递
 const OVERLAY_STATE_FILE = path.join(os.homedir(), '.aipets', 'overlay-state.json');
 const OVERLAY_ALIVE_FILE = path.join(os.homedir(), '.aipets', 'overlay-alive.json');
+// 悬浮宠物外观（尺寸/动效强度），由扩展推送，悬浮窗启动时读取
+const OVERLAY_CONFIG_FILE = path.join(os.homedir(), '.aipets', 'overlay-config.json');
 const nativeMessaging = nativeHostMode
   ? createNativeMessaging({
     onMessage: handleNativeMessage,
@@ -247,8 +249,31 @@ function writeOverlayState(state, label) {
   }
 }
 
-function sendOverlay(message) {
-  if (message?.type === 'state' && typeof message.state === 'string') {
+// 尺寸：百分比连续值，100 = 一期大小，最大 300；兼容旧的三档字符串
+const LEGACY_PET_SIZES = { small: 100, medium: 115, large: 130 };
+
+function normalizePetSize(value) {
+  const legacy = LEGACY_PET_SIZES[String(value)];
+  const numeric = Number(legacy ?? value);
+  if (!Number.isFinite(numeric)) return 100;
+  return Math.min(300, Math.max(100, Math.round(numeric / 5) * 5));
+}
+
+function writeOverlayConfig(input = {}) {
+  const payload = {
+    petSize: normalizePetSize(input.petSize),
+    petMotion: ['quiet', 'normal', 'lively'].includes(input.petMotion) ? input.petMotion : 'normal'
+  };
+  try {
+    fs.mkdirSync(path.dirname(OVERLAY_CONFIG_FILE), { recursive: true });
+    fs.writeFileSync(OVERLAY_CONFIG_FILE, JSON.stringify(payload), 'utf8');
+  } catch (error) {
+    log(`写入悬浮宠物外观配置失败：${error.message}`);
+  }
+  return payload;
+}
+
+function sendOverlay(message) {  if (message?.type === 'state' && typeof message.state === 'string') {
     writeOverlayState(message.state, message.label);
     armStaleWatchdog(message.state);
   }
@@ -431,6 +456,11 @@ async function handleNativeMessage(message) {
         sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
       }
       break;
+    case 'PET_CONFIG': {
+      const next = writeOverlayConfig(message.config || {});
+      sendOverlay({ type: 'config', config: next });
+      break;
+    }
     case 'STOP':
       sendToExtension({ type: 'STOPPED' });
       setTimeout(shutdown, 80);

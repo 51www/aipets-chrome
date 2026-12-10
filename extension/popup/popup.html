@@ -63,6 +63,40 @@
 
     <section class="card">
       <div class="card-title">
+        <span>宠物形象</span>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="sizeRange">大小</label>
+          <span id="sizeValue" class="field-value">100%</span>
+        </div>
+        <input id="sizeRange" class="slider" type="range" min="100" max="300" step="5" value="100" />
+        <div class="slider-scale">
+          <span>100%</span>
+          <span>200%</span>
+          <span>300%</span>
+        </div>
+        <div class="segmented presets" id="sizePresets">
+          <button type="button" data-size="100" class="on">小</button>
+          <button type="button" data-size="150">中</button>
+          <button type="button" data-size="200">大</button>
+          <button type="button" data-size="300">超大</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>动效强度</label>
+        <div class="segmented" id="motionGroup">
+          <button type="button" data-motion="quiet">安静</button>
+          <button type="button" data-motion="normal">标准</button>
+          <button type="button" data-motion="lively">活泼</button>
+        </div>
+      </div>
+      <p class="hint">拖动滑块实时调整，100% 就是现在的大小，最大 300%。放大时宠物右下角位置不变。</p>
+      <p class="hint" id="bondText">亲密度：还没摸过头，去点点它的脑袋</p>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
         <span>快捷操作</span>
       </div>
       <div class="actions">

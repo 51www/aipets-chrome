@@ -8,6 +8,7 @@ const SOURCE_LABELS = {
   workbuddy: '伙伴',
   codebuddy: 'CodeBuddy',
   trae: 'Trae',
+  mcode: 'MCode',
   cursor: 'Cursor',
   claude: 'Claude',
   other: '其他'

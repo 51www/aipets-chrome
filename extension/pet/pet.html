@@ -29,6 +29,26 @@
         <span class="bub bub-3"></span>
       </div>
 
+      <!-- 打瞌睡 Zzz -->
+      <div class="zzz" aria-hidden="true"><span>z</span><span>z</span><span>Z</span></div>
+
+      <!-- 思考问号 -->
+      <div class="think-q" aria-hidden="true">
+        <svg viewBox="0 0 64 96">
+          <defs>
+            <linearGradient id="gQ" x1="0" y1="0" x2="0.25" y2="1">
+              <stop offset="0%" stop-color="#ffe39b" />
+              <stop offset="52%" stop-color="#f6b143" />
+              <stop offset="100%" stop-color="#df881c" />
+            </linearGradient>
+          </defs>
+          <g class="q-body">
+            <path class="q-hook" d="M19 23 C19 9 45 8 45 24 C45 36 31 36 31 50 L31 57" />
+            <circle class="q-dot" cx="31" cy="76" r="7.6" />
+          </g>
+        </svg>
+      </div>
+
       <!-- 状态旁白气泡 -->
       <div class="caption" id="caption" aria-hidden="true">
         <span id="captionText">让我想想…</span>
@@ -93,6 +113,8 @@
           <g class="hop">
             <g class="pose">
               <g class="breath">
+                <!-- 微动作层：伸懒腰 / 打哈欠 / 抖毛等整体动作挂在这里，不和状态姿态抢 transform -->
+                <g class="act">
 
                 <!-- 站立腿 -->
                 <g class="legs stand">
@@ -134,6 +156,7 @@
 
                 <!-- 头 -->
                 <g class="head">
+                  <g class="act-head">
                   <g class="ears">
                     <g class="ear left">
                       <ellipse cx="70" cy="41" rx="12" ry="11" />
@@ -199,6 +222,10 @@
                       <path class="lid" d="M72 65 Q80 73 88 65" />
                       <path class="lid" d="M112 65 Q120 73 128 65" />
                     </g>
+                    <g class="eye-sleep">
+                      <path class="lid" d="M73 70 Q80 76 87 70" />
+                      <path class="lid" d="M113 70 Q120 76 127 70" />
+                    </g>
                   </g>
 
                   <g class="brows">
@@ -217,12 +244,7 @@
                     <path class="drop d1" d="M0 0 C3 6 5.5 9.5 5.5 12.5 C5.5 16 3 18 0 18 C-3 18 -5.5 16 -5.5 12.5 C-5.5 9.5 -3 6 0 0 Z" />
                     <path class="drop d2" d="M0 0 C3 6 5.5 9.5 5.5 12.5 C5.5 16 3 18 0 18 C-3 18 -5.5 16 -5.5 12.5 C-5.5 9.5 -3 6 0 0 Z" />
                   </g>
-                </g>
-
-                <!-- 思考时抓头的那只手（画在头之上） -->
-                <g class="scratch" aria-hidden="true">
-                  <rect x="136" y="88" width="13" height="36" rx="6.5" />
-                  <ellipse class="paw" cx="142.5" cy="86" rx="8.2" ry="6.8" />
+                  </g><!-- /act-head -->
                 </g>
 
                 <!-- 奔跑速度线 -->
@@ -239,11 +261,17 @@
                   <path class="star s2" d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" />
                   <path class="star s3" d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" />
                 </g>
+
+                </g><!-- /act -->
               </g>
             </g>
           </g>
         </svg>
       </div>
+
+      <!-- 摸头热区与爱心 -->
+      <div class="pat-zone" id="patZone" title="摸摸头"></div>
+      <div class="hearts" aria-hidden="true"><span>♥</span><span>♥</span><span>♥</span></div>
 
       <div id="sign" class="sign">待机中</div>
       <div id="sourceTag" class="source-tag" aria-live="polite"></div>

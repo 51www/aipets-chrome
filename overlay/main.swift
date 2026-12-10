@@ -5,13 +5,18 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
     private var window: NSWindow!
     private var webView: WKWebView!
     private var inputBuffer = Data()
+    private var cursorTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let width: CGFloat = 220
-        let height: CGFloat = 236
+        let overlayConfig = readOverlayConfig()
+        let startSize = petSizePercent(overlayConfig["petSize"])
+        let startMotion = overlayConfig["petMotion"] as? String ?? "normal"
+        let scale = startSize / 100
+        let width: CGFloat = 220 * scale
+        let height: CGFloat = 236 * scale
         let contentRect = NSRect(
             x: screenFrame.maxX - width - 18,
             y: screenFrame.minY + 24,
@@ -52,12 +57,76 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         let htmlURL = FileManager.default.fileExists(atPath: sharedPage.path) ? sharedPage : legacyPage
 
         var components = URLComponents(url: htmlURL, resolvingAgainstBaseURL: false)
-        components?.query = "float=1"
+        components?.query = "float=1&size=\(Int(startSize))&motion=\(startMotion)"
         let loadURL = components?.url ?? htmlURL
         webView.loadFileURL(loadURL, allowingReadAccessTo: runtimeDir)
 
         window.orderFrontRegardless()
         startReadingStdin()
+        startCursorWatch()
+    }
+
+    /* 外观配置由本机桥写入，启动时读取 */
+    private func readOverlayConfig() -> [String: Any] {
+        let path = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".aipets/overlay-config.json")
+        guard
+            let data = try? Data(contentsOf: path),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return [:]
+        }
+        return object
+    }
+
+    /* 全局光标：每 100ms 把窗口内坐标推给宠物页，用于眼球跟随 */
+    private func startCursorWatch() {
+        cursorTimer?.invalidate()
+        cursorTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.pushCursor()
+        }
+    }
+
+    private func pushCursor() {
+        guard let window = window, window.isVisible, let contentView = window.contentView else { return }
+        let inWindow = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let local = contentView.convert(inWindow, from: nil)
+        let x = local.x
+        let y = window.frame.height - local.y
+        evaluate("window.setPetLook && window.setPetLook(\(Double(x)), \(Double(y)))")
+    }
+
+    /* 尺寸是百分比连续值（100 = 一期大小，最大 300）；兼容旧的三档字符串 */
+    private func petSizePercent(_ value: Any?) -> CGFloat {
+        if let number = value as? NSNumber {
+            return clampPetSize(CGFloat(truncating: number))
+        }
+        if let text = value as? String {
+            switch text {
+            case "small": return 100
+            case "medium": return 115
+            case "large": return 130
+            default: return clampPetSize(CGFloat(Double(text) ?? 100))
+            }
+        }
+        return 100
+    }
+
+    private func clampPetSize(_ value: CGFloat) -> CGFloat {
+        return min(300, max(100, (value / 5).rounded() * 5))
+    }
+
+    /* 尺寸切换：保持右上角不动，窗口等比放大 */
+    private func setPetSize(_ percent: CGFloat) {
+        let scale = clampPetSize(percent) / 100
+        var frame = window.frame
+        let anchorX = frame.maxX
+        let anchorY = frame.maxY
+        let width = 220 * scale
+        let height = 236 * scale
+        frame.size = NSSize(width: width, height: height)
+        frame.origin = NSPoint(x: anchorX - width, y: anchorY - height)
+        window.setFrame(frame, display: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -149,6 +218,13 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         switch action {
         case "close":
             NSApp.terminate(nil)
+        case "size":
+            setPetSize(petSizePercent(body["size"]))
+        case "config":
+            let config = body["config"] as? [String: Any] ?? [:]
+            let size = petSizePercent(config["petSize"])
+            let motion = config["petMotion"] as? String ?? "normal"
+            evaluate("window.setPetConfig && window.setPetConfig({size: \(Int(size)), motion: \(jsString(motion))})")
         case "drag":
             guard
                 let dx = body["dx"] as? Double,

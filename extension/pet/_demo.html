@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>噼里啪啦 · 二期动效 Demo</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 22px;
+      box-sizing: border-box;
+      background: radial-gradient(circle at 28% 0%, #2f2823 0%, #191512 62%);
+      color: #f4e9dd;
+    }
+    h1 { margin: 0 0 4px; font-size: 16px; }
+    .sub { margin: 0 0 18px; color: #a8988a; font-size: 12px; }
+    .wrap { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+    .stage {
+      flex: 1 1 340px;
+      max-width: 480px;
+      aspect-ratio: 220 / 236;
+      display: grid;
+      place-items: center;
+      border-radius: 20px;
+      background: radial-gradient(circle at 50% 42%, #3b332c 0%, #201b17 72%);
+      border: 1px solid rgba(255, 220, 180, 0.08);
+      overflow: hidden;
+    }
+    iframe { width: 100%; height: 100%; border: 0; background: transparent; }
+    .panel { flex: 1 1 320px; max-width: 400px; display: grid; gap: 12px; }
+    .group {
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 220, 180, 0.08);
+    }
+    .group h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #c8b6a5; letter-spacing: 0.4px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      flex: 1 1 auto;
+      min-width: 62px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 220, 180, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f4e9dd;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.13); }
+    button:active { transform: translateY(1px); }
+    button.on {
+      background: linear-gradient(135deg, #f6a35c, #e2743c);
+      border-color: transparent;
+      color: #241a13;
+      font-weight: 700;
+    }
+    .note { margin: 8px 0 0; font-size: 11px; line-height: 1.6; color: #9b8a7b; }
+    code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); }
+  </style>
+</head>
+<body>
+  <h1>噼里啪啦 · 二期动效 Demo</h1>
+  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调</p>
+
+  <div class="wrap">
+    <div class="stage">
+      <iframe id="petFrame" src="pet.html?float=1&state=idle&size=100&motion=normal"></iframe>
+    </div>
+
+    <div class="panel">
+      <div class="group">
+        <h2>状态</h2>
+        <div class="row" id="states">
+          <button data-state="idle" class="on">待机</button>
+          <button data-state="thinking">思考</button>
+          <button data-state="running">工作</button>
+          <button data-state="waiting">等待</button>
+          <button data-state="success">完成</button>
+          <button data-state="error">失败</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>大小 <span id="sizeValue" style="color:#f6a35c">100%</span></h2>
+        <input id="sizeRange" type="range" min="100" max="300" step="5" value="100" style="width:100%;accent-color:#f6a35c" />
+        <div class="row" id="sizes" style="margin-top:8px">
+          <button data-size="100" class="on">小</button>
+          <button data-size="150">中</button>
+          <button data-size="200">大</button>
+          <button data-size="300">超大</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>动效强度</h2>
+        <div class="row" id="motions">
+          <button data-motion="quiet">安静</button>
+          <button data-motion="normal" class="on">标准</button>
+          <button data-motion="lively">活泼</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>小动作</h2>
+        <div class="row">
+          <button id="btnBlink">眨个眼</button>
+          <button id="btnPat">摸摸头</button>
+          <button id="btnDoze">打瞌睡</button>
+          <button id="btnWake">叫醒</button>
+        </div>
+        <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
+        <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
+      </div>
+
+      <div class="group">
+        <h2>长时状态演进</h2>
+        <div class="row">
+          <button data-state="running" data-dwell="1">工作 18s+</button>
+          <button data-state="running" data-dwell="2">工作 45s+</button>
+          <button data-state="waiting" data-dwell="1">等待 12s+</button>
+          <button data-state="thinking" data-dwell="1">思考 30s+</button>
+          <button data-state="success" data-combo="3">连击庆祝</button>
+        </div>
+        <p class="note">真实运行时会按停留时长自动升级，这里是把“待久以后”的样子直接摆出来。</p>
+      </div>
+
+      <div class="group">
+        <h2>皮肤</h2>
+        <div class="row" id="skins">
+          <button data-skin="default" class="on">蜜桃</button>
+          <button data-skin="mint">薄荷</button>
+          <button data-skin="sunset">日落</button>
+        </div>
+      </div>
+
+      <p class="note">
+        鼠标在左侧宠物区域里移动，眼球会跟着走。<br />
+        用 <code>chrome-extension://&lt;扩展ID&gt;/pet/_demo.html</code> 打开，可以读到真实配置。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const frame = document.querySelector('#petFrame');
+
+    function post(payload) {
+      try {
+        frame.contentWindow?.postMessage({ type: 'aipets-demo', ...payload }, '*');
+      } catch (error) {
+        console.warn('postMessage 失败', error);
+      }
+    }
+
+    function bindGroup(id, attribute, key) {
+      const group = document.querySelector(id);
+      group.addEventListener('click', (event) => {
+        const button = event.target.closest(`button[data-${attribute}]`);
+        if (!button) return;
+        group.querySelectorAll('button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ [key]: button.dataset[attribute] });
+      });
+    }
+
+    bindGroup('#states', 'state', 'state');
+    bindGroup('#motions', 'motion', 'motion');
+    bindGroup('#skins', 'skin', 'skin');
+
+    /* 尺寸滑块：拖动即预览 */
+    const sizeRange = document.querySelector('#sizeRange');
+    const sizeValue = document.querySelector('#sizeValue');
+    const sizeButtons = document.querySelector('#sizes').querySelectorAll('button');
+
+    function applySize(value) {
+      const percent = Math.min(300, Math.max(100, Math.round(Number(value) / 5) * 5));
+      sizeRange.value = String(percent);
+      sizeValue.textContent = `${percent}%`;
+      sizeButtons.forEach((button) => button.classList.toggle('on', Number(button.dataset.size) === percent));
+      post({ size: percent });
+    }
+
+    sizeRange.addEventListener('input', () => applySize(sizeRange.value));
+    sizeButtons.forEach((button) => {
+      button.addEventListener('click', () => applySize(button.dataset.size));
+    });
+
+    document.querySelector('#btnBlink').addEventListener('click', () => post({ blink: true }));
+    document.querySelector('#btnPat').addEventListener('click', () => post({ pat: true }));
+    document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
+    document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));
+
+    /* 长时状态：直接把“待久以后”的档位摆出来 */
+    document.querySelectorAll('[data-dwell], [data-combo]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const payload = { state: button.dataset.state };
+        if (button.dataset.dwell) payload.dwell = button.dataset.dwell;
+        if (button.dataset.combo) payload.combo = button.dataset.combo;
+        post(payload);
+        document.querySelector('#states').querySelectorAll('button').forEach((item) => {
+          item.classList.toggle('on', item.dataset.state === button.dataset.state);
+        });
+      });
+    });
+
+    /* 宠物页回报摸头次数 */
+    const patCount = document.querySelector('#patCount');
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.type !== 'aipets-pet') return;
+      const label = data.bond >= 3 ? '黏人' : data.bond >= 2 ? '亲密' : data.bond >= 1 ? '熟悉' : '陌生';
+      patCount.textContent = `摸头 ${data.pats} 次 · 亲密度：${label}`;
+    });
+  </script>
+</body>
+</html>

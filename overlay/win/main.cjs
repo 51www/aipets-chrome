@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, screen, ipcMain } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -11,12 +11,32 @@ const PET_PAGE = [
 ].find((candidate) => fs.existsSync(candidate)) || path.join(ROOT, 'extension', 'pet', 'pet.html');
 const LOGO = path.join(ROOT, 'logo.png');
 const POS_FILE = path.join(os.homedir(), '.aipets', 'overlay-win.json');
+// 外观配置由本机桥写入：尺寸档位 / 动效强度
+const CONFIG_FILE = path.join(os.homedir(), '.aipets', 'overlay-config.json');
 // Windows 下 GUI 子进程收不到父进程写进 stdin 的管道数据，改用状态文件做 IPC
 const STATE_FILE = path.join(os.homedir(), '.aipets', 'overlay-state.json');
 const ALIVE_FILE = path.join(os.homedir(), '.aipets', 'overlay-alive.json');
 
 const WIN_WIDTH = 220;
 const WIN_HEIGHT = 236;
+// 尺寸连续可调：百分比 100 = 一期大小（宠物 166px），窗口按同一比例放大
+const PET_BASE_PX = 166;
+const PET_SIZE_MIN = 100;
+const PET_SIZE_MAX = 300;
+function clampPetSize(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return PET_SIZE_MIN;
+  return Math.min(PET_SIZE_MAX, Math.max(PET_SIZE_MIN, Math.round(numeric)));
+}
+function dimsForPetSize(value) {
+  const scale = clampPetSize(value) / 100;
+  return {
+    width: Math.round(WIN_WIDTH * scale),
+    height: Math.round(WIN_HEIGHT * scale)
+  };
+}
+// 宠物命中区（100% 档坐标），其他档位按窗口宽度等比放大
+const PET_BOX_BASE = { left: 27, top: 35, right: 193, bottom: 201 };
 const VALID_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
 
 let win = null;
@@ -51,6 +71,15 @@ function savePosition() {
   }
 }
 
+function readOverlayConfig() {
+  try {
+    const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    if (data && typeof data === 'object') return data;
+  } catch {
+  }
+  return {};
+}
+
 function debounce(fn, wait) {
   let timer = null;
   return (...args) => {
@@ -72,19 +101,26 @@ function debugLog(...args) {
 
 function createWindow() {
   const saved = readPosition();
+  const config = readOverlayConfig();
+  const startSize = clampPetSize(config.petSize);
+  const startMotion = ['quiet', 'normal', 'lively'].includes(config.petMotion) ? config.petMotion : 'normal';
+  const startDim = dimsForPetSize(startSize);
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
   const area = display.workArea;
-  const x = saved ? saved.x : area.x + area.width - WIN_WIDTH - 24;
-  const y = saved ? saved.y : area.y + area.height - WIN_HEIGHT - 12;
+  const x = saved ? saved.x : area.x + area.width - startDim.width - 24;
+  const y = saved ? saved.y : area.y + area.height - startDim.height - 12;
+  // 换档后旧坐标可能把窗口顶出屏幕，夹回工作区
+  const clampedX = Math.min(Math.max(x, area.x), Math.max(area.x, area.x + area.width - startDim.width));
+  const clampedY = Math.min(Math.max(y, area.y), Math.max(area.y, area.y + area.height - startDim.height));
 
-  debugLog('display', JSON.stringify(display.bounds), 'workArea', JSON.stringify(area), 'saved', JSON.stringify(saved), 'target', x, y);
+  debugLog('display', JSON.stringify(display.bounds), 'workArea', JSON.stringify(area), 'saved', JSON.stringify(saved), 'target', clampedX, clampedY, 'size', startSize);
 
   win = new BrowserWindow({
-    width: WIN_WIDTH,
-    height: WIN_HEIGHT,
-    x,
-    y,
+    width: startDim.width,
+    height: startDim.height,
+    x: clampedX,
+    y: clampedY,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -102,13 +138,14 @@ function createWindow() {
       backgroundThrottling: false,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs')
     }
   });
 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setMenuBarVisibility(false);
-  win.loadFile(PET_PAGE, { query: { float: '1' } });
+  win.loadFile(PET_PAGE, { query: { float: '1', size: startSize, motion: startMotion } });
 
   win.webContents.on('did-finish-load', () => {
     loaded = true;
@@ -120,12 +157,14 @@ function createWindow() {
     // 默认让透明区域鼠标穿透，只有指针落在宠物身上才恢复交互（拖拽/点击）
     win.setIgnoreMouseEvents(true, { forward: true });
     startHoverWatch();
+    startCursorWatch();
     debugLog('bounds', JSON.stringify(win.getBounds()));
   });
 
   win.on('move', debounce(savePosition, 350));
   win.on('closed', () => {
     stopHoverWatch();
+    stopCursorWatch();
     win = null;
   });
 }
@@ -170,6 +209,13 @@ fs.watchFile(STATE_FILE, { interval: 150 }, () => {
   readStateFile();
 });
 
+/* 外观配置同样走文件：本机桥改完配置后这里跟上，窗口和宠物页一起变 */
+fs.watchFile(CONFIG_FILE, { interval: 300 }, () => {
+  const config = readOverlayConfig();
+  if (config.petSize !== undefined) setWindowSize(config.petSize);
+  applyConfigToPage(config);
+});
+
 /* 心跳：本机桥据此判断是否已有悬浮窗在跑，避免重复拉起第二个实例 */
 function writeHeartbeat() {
   try {
@@ -192,9 +238,9 @@ function toggleClickThrough(value) {
 }
 
 /* 透明区域默认穿透：主进程轮询指针位置，只有落在宠物身上才恢复交互 */
-const PET_BOX = { left: 27, top: 35, right: 193, bottom: 201 };
 let hoverTimer = null;
 let hoverInteractive = null;
+let cursorTimer = null;
 
 function stopHoverWatch() {
   if (hoverTimer) {
@@ -203,23 +249,81 @@ function stopHoverWatch() {
   }
 }
 
+/* 命中区按当前窗口宽度等比缩放，避免放大后拖不到宠物边缘 */
+function petBoxFor(bounds) {
+  const scale = bounds.width / WIN_WIDTH;
+  return {
+    left: bounds.x + PET_BOX_BASE.left * scale,
+    top: bounds.y + PET_BOX_BASE.top * scale,
+    right: bounds.x + PET_BOX_BASE.right * scale,
+    bottom: bounds.y + PET_BOX_BASE.bottom * scale
+  };
+}
+
 function startHoverWatch() {
   stopHoverWatch();
   hoverTimer = setInterval(() => {
     if (!win || win.isDestroyed() || clickThrough) return;
     const point = screen.getCursorScreenPoint();
-    const bounds = win.getBounds();
+    const box = petBoxFor(win.getBounds());
     const pad = 6;
     const inside =
-      point.x >= bounds.x + PET_BOX.left - pad &&
-      point.x <= bounds.x + PET_BOX.right + pad &&
-      point.y >= bounds.y + PET_BOX.top - pad &&
-      point.y <= bounds.y + PET_BOX.bottom + pad;
+      point.x >= box.left - pad &&
+      point.x <= box.right + pad &&
+      point.y >= box.top - pad &&
+      point.y <= box.bottom + pad;
     if (inside === hoverInteractive) return;
     hoverInteractive = inside;
     win.setIgnoreMouseEvents(!inside, { forward: true });
     debugLog('hover', inside);
   }, 100);
+}
+
+/* 尺寸切换：保持右下角不动，窗口按百分比放大，页面自己缩放宠物 */
+function setWindowSize(value) {
+  if (!win || win.isDestroyed()) return;
+  const size = clampPetSize(value);
+  const next = dimsForPetSize(size);
+  const current = win.getBounds();
+  if (Math.abs(current.width - next.width) < 2 && Math.abs(current.height - next.height) < 2) return;
+
+  const area = screen.getDisplayMatching(current).workArea;
+  const width = Math.min(next.width, area.width);
+  const height = Math.min(next.height, area.height);
+  const x = Math.min(
+    Math.max(current.x + current.width - width, area.x),
+    Math.max(area.x, area.x + area.width - width)
+  );
+  const y = Math.min(
+    Math.max(current.y + current.height - height, area.y),
+    Math.max(area.y, area.y + area.height - height)
+  );
+
+  win.setBounds({ x, y, width, height });
+  savePosition();
+  debugLog('size', size, JSON.stringify({ width, height }));
+}
+
+ipcMain.on('pet:size', (_event, size) => {
+  setWindowSize(size);
+});
+
+/* 全局光标：主进程只喂窗口内坐标，眼球位移由页面计算 */
+function startCursorWatch() {
+  stopCursorWatch();
+  cursorTimer = setInterval(() => {
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    const point = screen.getCursorScreenPoint();
+    const bounds = win.getBounds();
+    win.webContents.send('pet:cursor', { x: point.x - bounds.x, y: point.y - bounds.y });
+  }, 70);
+}
+
+function stopCursorWatch() {
+  if (cursorTimer) {
+    clearInterval(cursorTimer);
+    cursorTimer = null;
+  }
 }
 
 function createTray() {
@@ -264,6 +368,19 @@ function refreshTrayMenu() {
   ]));
 }
 
+/* 把外观配置喂给宠物页：尺寸百分比 + 动效强度 */
+function applyConfigToPage(config = {}) {
+  if (!win || win.isDestroyed() || !loaded) return;
+  win.webContents
+    .executeJavaScript(
+      `window.setPetConfig && window.setPetConfig(${JSON.stringify({
+        size: config.petSize,
+        motion: config.petMotion
+      })})`
+    )
+    .catch(() => {});
+}
+
 function handleMessage(raw) {
   let message;
   try {
@@ -276,6 +393,12 @@ function handleMessage(raw) {
     case 'state':
       applyState(message.state);
       break;
+    case 'config': {
+      const config = message.config || {};
+      if (config.petSize !== undefined) setWindowSize(config.petSize);
+      applyConfigToPage(config);
+      break;
+    }
     case 'close':
       app.quit();
       break;

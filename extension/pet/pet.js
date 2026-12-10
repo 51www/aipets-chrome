@@ -536,6 +536,10 @@ function applyPose() {
   if (prevPoseState === 'idle' && (state === 'thinking' || state === 'running') && !dozing) {
     holdPose('draw', 1200);
   }
+  // 任务失败之后别立刻站直：先蹲下抱膝缓 6 秒，把"没成"的余韵留住
+  if (prevPoseState === 'error' && (state === 'idle' || state === 'waiting') && !dozing) {
+    holdPose('crouch', 6000);
+  }
   prevPoseState = state;
 
   let pose = 'idle';
@@ -547,7 +551,7 @@ function applyPose() {
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
-  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit')) pose = 'doze';
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit' || pose === 'crouch')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }

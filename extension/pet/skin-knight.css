@@ -83,7 +83,8 @@ body[data-skin="knight"] .pet-header {
   position: absolute;
   inset: 0;
   transform-origin: 50% 98.6%;
-  animation: ka-breathe 4.8s ease-in-out infinite;
+  /* 待机不再整张缩放：呼吸/倾身/发丝由 rig-warp 的网格形变在 GPU 上做，
+     脚底权重为 0，所以是从内部动，不是贴纸一起晃 */
   will-change: transform;
 }
 
@@ -112,6 +113,27 @@ body[data-pose="sad"] .rig-knight .ka-pose[data-pose="sad"],
 body[data-pose="doze"] .rig-knight .ka-pose[data-pose="doze"],
 body[data-pose="wave"] .rig-knight .ka-pose[data-pose="wave"] {
   opacity: 1;
+}
+
+/* GPU 网格形变层：和 <img> 完全重叠，加载好之后接管显示 */
+.rig-knight .ka-canvas {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  width: auto;
+  transform: translateX(-41.8%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+body[data-warp="on"] .rig-knight .ka-canvas {
+  opacity: 1;
+}
+
+body[data-warp="on"] .rig-knight .ka-pose {
+  visibility: hidden;
 }
 
 /* ---------- 微动作 ---------- */

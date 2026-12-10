@@ -173,6 +173,7 @@ function applySize(next) {
 function applyMotion(next) {
   petMotion = MOTION[next] ? next : 'normal';
   root.dataset.motion = petMotion;
+  if (window.KnightWarp) window.KnightWarp.setMotion(petMotion);
   scheduleBlink();
   scheduleAct();
 }
@@ -506,6 +507,7 @@ function applyPose() {
   else if (state === 'waiting') pose = 'wave';
   if (dozing && pose === 'idle') pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
+  if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }
 
 // ms > 0 表示持续时长；force 用于覆盖更高级别的情绪（比如被摸头时立刻开心）

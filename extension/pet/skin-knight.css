@@ -143,6 +143,13 @@ body[data-warp="on"] .rig-knight .ka-pose {
   50% { transform: translateY(-0.5%) scale(1.008); }
 }
 
+/* 兜底：拿不到 WebGL（老显卡 / 远程桌面 / 驱动黑名单）时 data-warp 不会置上，
+   网格形变整条失效。这时至少保留一个呼吸，别比改造前还死。
+   有 WebGL 时这条被 :not([data-warp]) 关掉，不会和形变打架。 */
+body:not([data-warp]) .rig-knight .ka-stage {
+  animation: ka-breathe 4.8s ease-in-out infinite;
+}
+
 @keyframes ka-think {
   0%, 100% { transform: translateY(0) rotate(-0.5deg); }
   50% { transform: translateY(-0.7%) rotate(0.6deg); }

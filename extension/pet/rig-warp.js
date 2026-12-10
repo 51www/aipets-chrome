@@ -107,10 +107,14 @@
   });
 
   let gl = null;
+  let gl2 = false;
   let prog = null;
   let uni = {};
   let quad = null;
   const tex = {};       // pose -> WebGLTexture
+  const texUsed = {};   // pose -> 最后使用序号（显存 LRU 用）
+  let useSeq = 0;
+  const MAX_TEX = 2;    // 当前姿态 + 上一姿态，其余删掉重传，省显存
   let curPose = 'idle';
   let prevPose = 'idle';
   let fadeStart = 0;
@@ -133,14 +137,19 @@
   }
 
   function setupGL() {
-    gl = canvas.getContext('webgl', {
+    const opts = {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false
-    });
+    };
+    // 先要 WebGL2：立绘是 900×1340（非 2 次幂），只有 WebGL2 能给它生成 mipmap。
+    // 缩到 100% 尺寸时是 8 倍缩小，没有 mipmap 的线性过滤会让轮廓和刀身纹样抖。
+    gl = canvas.getContext('webgl2', opts);
+    gl2 = !!gl;
+    if (!gl) gl = canvas.getContext('webgl', opts);
     if (!gl) return false;
 
     const vs = compile(gl.VERTEX_SHADER, VS);
@@ -199,14 +208,37 @@
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    if (gl2) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     tex[pose] = t;
+    texUsed[pose] = ++useSeq;
     return t;
   }
 
+  // 七张立绘全留着要 7×900×1340×4B ≈ 34MB 显存。桌面常驻小程序不该这么吃，
+  // 所以只留最近用过的两张，其余删纹理由 ensureTexture 重传。
+  function pruneTextures() {
+    const alive = Object.keys(tex);
+    if (alive.length <= MAX_TEX) return;
+    alive.sort((a, b) => (texUsed[b] || 0) - (texUsed[a] || 0));
+    alive.slice(MAX_TEX).forEach((pose) => {
+      if (pose === curPose || pose === prevPose) return;
+      gl.deleteTexture(tex[pose]);
+      delete tex[pose];
+      delete texUsed[pose];
+    });
+  }
+
   function ensureTexture(pose) {
-    if (tex[pose]) return tex[pose];
+    if (tex[pose]) {
+      texUsed[pose] = ++useSeq;
+      return tex[pose];
+    }
     const img = imgs[pose];
     if (!img) return null;
     if (img.complete && img.naturalWidth) return uploadPose(pose);
@@ -246,6 +278,7 @@
     gl.uniform1f(uni.amp, amp * motion);
     gl.uniform1f(uni.breath, breath * motion);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
 
     // 光环是 CSS 画的、不在这张位图里，得跟着头一起走，否则头一动就脱开
@@ -335,7 +368,12 @@
     motion = MOTION[mode] || MOTION.quiet;
   }
 
-  window.KnightWarp = { setPose, setMotion, debug: () => headTop };
+  window.KnightWarp = {
+    setPose,
+    setMotion,
+    debug: () => headTop,
+    info: () => ({ gl2, alive: Object.keys(tex) })
+  };
 
   // 贴图加载完后把静态 <img> 藏掉，露出 canvas
   const first = imgs.idle;

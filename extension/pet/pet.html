@@ -320,246 +320,35 @@
 
         </svg>
 
-        <!-- 墨蓝剑客：第二套皮肤骨架，仅 body[data-skin="knight"] 时显示 -->
-        <svg class="rig rig-knight" viewBox="0 0 200 200" role="img" aria-label="墨蓝剑客">
-          <defs>
-            <linearGradient id="kHairBack" x1="0.2" y1="0" x2="0.8" y2="1">
-              <stop offset="0%" stop-color="#31517f" />
-              <stop offset="55%" stop-color="#1d3252" />
-              <stop offset="100%" stop-color="#101d31" />
-            </linearGradient>
-            <linearGradient id="kHairFront" x1="0.3" y1="0" x2="0.8" y2="1">
-              <stop offset="0%" stop-color="#3f5f8d" />
-              <stop offset="60%" stop-color="#213856" />
-              <stop offset="100%" stop-color="#152437" />
-            </linearGradient>
-            <linearGradient id="kSkin" x1="0.35" y1="0" x2="0.65" y2="1">
-              <stop offset="0%" stop-color="#ffeae0" />
-              <stop offset="100%" stop-color="#f2c7b1" />
-            </linearGradient>
-            <linearGradient id="kRobe" x1="0.15" y1="0" x2="0.9" y2="1">
-              <stop offset="0%" stop-color="#3a4f6c" />
-              <stop offset="50%" stop-color="#22334a" />
-              <stop offset="100%" stop-color="#121b28" />
-            </linearGradient>
-            <linearGradient id="kSleeve" x1="0.1" y1="0" x2="0.9" y2="1">
-              <stop offset="0%" stop-color="#33475f" />
-              <stop offset="100%" stop-color="#151e2b" />
-            </linearGradient>
-            <linearGradient id="kCloth" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#ffffff" />
-              <stop offset="100%" stop-color="#dbe7f6" />
-            </linearGradient>
-            <linearGradient id="kGold" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#fff0c6" />
-              <stop offset="55%" stop-color="#e7c277" />
-              <stop offset="100%" stop-color="#bd8f3b" />
-            </linearGradient>
-            <linearGradient id="kIris" x1="0.3" y1="0" x2="0.6" y2="1">
-              <stop offset="0%" stop-color="#7fb2dd" />
-              <stop offset="55%" stop-color="#34618f" />
-              <stop offset="100%" stop-color="#14283f" />
-            </linearGradient>
-            <radialGradient id="kBlush">
-              <stop offset="0%" stop-color="#f0959f" stop-opacity="0.55" />
-              <stop offset="100%" stop-color="#f0959f" stop-opacity="0" />
-            </radialGradient>
-            <radialGradient id="kGlow">
-              <stop offset="0%" stop-color="#ffe9b8" stop-opacity="0.9" />
-              <stop offset="100%" stop-color="#f2c874" stop-opacity="0" />
-            </radialGradient>
-          </defs>
-
-          <ellipse class="k-shadow" cx="100" cy="186.5" rx="34" ry="5.5" />
-
-          <g class="k-hop">
-            <g class="k-pose">
-              <g class="k-breath">
-                <g class="k-act">
-
-                  <!-- 后发 -->
-                  <path class="k-hair-back" d="M100 24 C111 24 118 34 119 48 C120 58 119 68 117 78 C116 84 114 88 112 92 L88 92 C86 88 84 84 83 78 C81 68 80 58 81 48 C82 34 89 24 100 24 Z" />
-
-                  <!-- 高马尾：向右后方甩出，末端收尖 -->
-                  <g class="k-pony-group">
-                    <path class="k-pony" d="M111 31 C123 27 134 33 137 45 C140 58 136 74 132 90 C129 101 127 111 126 118 C128 108 130 96 129 84 C128 68 124 54 118 45 C115 40 113 34 111 33 Z" />
-                    <path class="k-pony-hi" d="M113 33 C123 30 131 37 133 46" />
-                  </g>
-
-                  <!-- 身后飘带 -->
-                  <path class="k-ribbon-back" d="M124 100 C132 108 135 118 132 126" />
-
-                  <!-- 颈 -->
-                  <rect class="k-neck" x="94" y="66" width="12" height="19" rx="5.5" />
-                  <ellipse class="k-neck-shadow" cx="100" cy="81" rx="7.2" ry="2.4" />
-
-                  <!-- 长袜 -->
-                  <rect class="k-stocking" x="86.4" y="128" width="11" height="32" rx="5" />
-                  <rect class="k-stocking" x="102.6" y="128" width="11" height="32" rx="5" />
-                  <path class="k-stock-line" d="M86.6 140 L97.2 148" />
-                  <path class="k-stock-line" d="M86.6 148 L97.2 140" />
-                  <path class="k-stock-line" d="M102.8 140 L113.4 148" />
-                  <path class="k-stock-line" d="M102.8 148 L113.4 140" />
-
-                  <!-- 长靴 -->
-                  <path class="k-boot" d="M84.8 157 L98.2 157 L98.2 180 C98.2 185 94.4 187.6 91.5 187.6 C88.6 187.6 84.8 185 84.8 180 Z" />
-                  <path class="k-boot" d="M101.8 157 L115.2 157 L115.2 180 C115.2 185 111.4 187.6 108.5 187.6 C105.6 187.6 101.8 185 101.8 180 Z" />
-                  <path class="k-boot-cuff" d="M84.8 159.2 H98.2" />
-                  <path class="k-boot-cuff" d="M101.8 159.2 H115.2" />
-                  <path class="k-boot-v" d="M87.2 162 L91.5 167 L95.8 162" />
-                  <path class="k-boot-v" d="M104.2 162 L108.5 167 L112.8 162" />
-                  <ellipse class="k-foot" cx="91.5" cy="186.6" rx="7.4" ry="2.8" />
-                  <ellipse class="k-foot" cx="108.5" cy="186.6" rx="7.4" ry="2.8" />
-
-                  <!-- 短摆上衣下摆 -->
-                  <path class="k-skirt" d="M82 112 L118 112 C122 120 125 128 126 134 C126 137 122 139 118 139 L82 139 C78 139 74 137 75 134 C76 128 79 120 82 112 Z" />
-                  <path class="k-skirt-fold" d="M100 116 L99 138" />
-                  <path class="k-skirt-fold" d="M88 116 L85 137" />
-                  <path class="k-skirt-fold" d="M112 116 L115 137" />
-                  <path class="k-hem" d="M76 135 Q100 141 124 135" />
-
-                  <!-- 上身：肩宽腰窄 -->
-                  <path class="k-torso" d="M100 78 C90 78 82 82 79 90 C76 98 76 104 77 112 L123 112 C124 104 124 98 121 90 C118 82 110 78 100 78 Z" />
-
-                  <!-- 深 V 露出的胸口 -->
-                  <path class="k-chest" d="M92 84 L100 103 L108 84 Z" />
-                  <path class="k-chest-line" d="M100 89 L100 99" />
-
-                  <!-- 交领内衬（月白）+ 金边 -->
-                  <path class="k-lapel" d="M91.5 82 L87.6 88 L99.2 106 L102.6 103 Z" />
-                  <path class="k-lapel" d="M108.5 82 L112.4 88 L100.8 106 L97.4 103 Z" />
-                  <path class="k-lapel-edge" d="M88.9 88.4 L99.7 104.6" />
-                  <path class="k-lapel-edge" d="M111.1 88.4 L100.3 104.6" />
-
-                  <!-- 腰带 -->
-                  <rect class="k-belt" x="82.5" y="104" width="35" height="8" rx="4" />
-                  <path class="k-belt-line" d="M82.5 105.8 H117.5" />
-                  <circle class="k-belt-gem" cx="100" cy="108" r="2.8" />
-
-                  <!-- 腰侧垂绳 -->
-                  <path class="k-cord" d="M86.5 110 C83.5 121 83.5 131 85 139" />
-                  <circle class="k-cord-tassel" cx="85" cy="141" r="1.8" />
-
-                  <!-- 手臂：宽袖收口 -->
-                  <g class="k-arm k-arm-l">
-                    <path class="k-sleeve" d="M79 84 C73 88 69 96 68 104 C67 110 69 114 73 114 C76 114 78 111 78 106 C78 99 81 92 86 88 Z" />
-                    <path class="k-cuff" d="M68.6 110 Q73 113.6 77.4 110" />
-                    <ellipse class="k-hand" cx="72.6" cy="116" rx="3.5" ry="4" />
-                  </g>
-                  <g class="k-arm k-arm-r">
-                    <path class="k-sleeve" d="M121 84 C127 88 131 96 132 104 C133 110 131 114 127 114 C124 114 122 111 122 106 C122 99 119 92 114 88 Z" />
-                    <path class="k-cuff" d="M131.4 110 Q127 113.6 122.6 110" />
-                    <ellipse class="k-hand" cx="129" cy="117.4" rx="3.6" ry="4.1" />
-                  </g>
-
-                  <!-- 成功时光环 -->
-                  <g class="k-halo">
-                    <ellipse class="k-halo-glow" cx="100" cy="10" rx="21" ry="8" />
-                    <ellipse class="k-halo-ring" cx="100" cy="10" rx="16" ry="4.2" />
-                  </g>
-
-                  <!-- 头 -->
-                  <g class="k-head">
-                    <g class="k-head-look">
-                      <path class="k-face" d="M100 24 C113 24 121 34 121 46 C121 58 114 68 100 72 C86 68 79 58 79 46 C79 34 87 24 100 24 Z" />
-
-                      <ellipse class="k-blush" cx="85" cy="56" rx="5" ry="2.4" />
-                      <ellipse class="k-blush" cx="115" cy="56" rx="5" ry="2.4" />
-
-                      <g class="k-eyes">
-                        <g class="k-eye-open">
-                          <ellipse class="k-eye-white" cx="88.4" cy="48.4" rx="5.2" ry="5.9" />
-                          <ellipse class="k-eye-white" cx="111.6" cy="48.4" rx="5.2" ry="5.9" />
-                          <g class="k-pupil">
-                            <ellipse class="k-iris" cx="89" cy="48.6" rx="3.8" ry="4.8" />
-                            <ellipse class="k-iris" cx="111" cy="48.6" rx="3.8" ry="4.8" />
-                            <circle class="k-hi" cx="86.9" cy="45.6" r="1.5" />
-                            <circle class="k-hi" cx="109.1" cy="45.6" r="1.5" />
-                            <circle class="k-hi2" cx="90.2" cy="51.4" r="0.8" />
-                            <circle class="k-hi2" cx="112.4" cy="51.4" r="0.8" />
-                          </g>
-                          <path class="k-lash" d="M83.6 43.4 Q88.6 41 93.8 43.6" />
-                          <path class="k-lash" d="M106.2 43.6 Q111.4 41 116.4 43.4" />
-                        </g>
-
-                        <g class="k-eye-happy">
-                          <path class="k-lid" d="M82.8 48 Q88.8 43.4 94.2 48" />
-                          <path class="k-lid" d="M105.8 48 Q111.2 43.4 117.2 48" />
-                        </g>
-
-                        <g class="k-eye-shut">
-                          <path class="k-lid" d="M82.8 48 Q88.8 52.4 94.2 48" />
-                          <path class="k-lid" d="M105.8 48 Q111.2 52.4 117.2 48" />
-                        </g>
-                      </g>
-
-                      <g class="k-brow k-brow-l">
-                        <path d="M83.8 39.4 Q88.8 37.4 93.6 39" />
-                      </g>
-                      <g class="k-brow k-brow-r">
-                        <path d="M106.4 39 Q111.2 37.4 116.2 39.4" />
-                      </g>
-
-                      <path class="k-nose" d="M99.7 56.2 Q100.5 57.4 101.6 56.4" />
-
-                      <g class="k-mouth k-mouth-smile">
-                        <path d="M96.6 62.4 Q100 65.8 103.4 62.4" />
-                      </g>
-                      <g class="k-mouth k-mouth-open">
-                        <ellipse cx="100" cy="63.6" rx="2.2" ry="2.8" />
-                      </g>
-                      <g class="k-mouth k-mouth-o">
-                        <ellipse cx="100" cy="63.8" rx="1.6" ry="2" />
-                      </g>
-                      <g class="k-mouth k-mouth-frown">
-                        <path d="M96.6 65 Q100 61.4 103.4 65" />
-                      </g>
-
-                      <path class="k-tear" d="M109 54.4 C111 57.6 112 59.2 112 60.8 C112 62.4 110.6 63.4 109 63.4 C107.4 63.4 106 62.4 106 60.8 C106 59.2 107 57.6 109 54.4 Z" />
-
-                      <!-- 侧分刘海 + 脸颊碎发 -->
-                      <path class="k-bangs" d="M79 46 C77 28 88 15 100 15 C113 15 122 28 121 44 C116 42 112 47 106 45 C100 43 96 40 92 42 C87 44 83 44 79 46 Z" />
-                      <path class="k-lock" d="M112 33 C117 45 117 54 115 62 C112 55 111 44 110 38 Z" />
-                      <path class="k-lock" d="M86 33 C82 44 82 53 84 60 C86 53 87 43 88 37 Z" />
-
-                      <g class="k-brow k-brow-l">
-                        <path d="M84 39.8 Q88.8 37.8 93.4 39.4" />
-                      </g>
-                      <g class="k-brow k-brow-r">
-                        <path d="M106.6 39.4 Q111.2 37.8 116 39.8" />
-                      </g>
-
-                      <circle class="k-tie" cx="112" cy="29" r="2.6" />
-                      <path class="k-tie-ribbon" d="M111.6 31.5 C108 37 106 42 108 45" />
-                    </g>
-                  </g>
-
-                  <!-- 佩刀：细鞘长刀 -->
-                  <g class="k-sword" transform="rotate(7 131 120)">
-                    <path class="k-sheath" d="M131 120 C134 138 137 158 139 177" />
-                    <path class="k-sheath-edge" d="M128.6 121 C131.6 139 134.6 158 136.6 176" />
-                    <path class="k-sheath-cap" d="M136.4 173.4 L139 178" />
-                    <path class="k-sheath-band" d="M133.4 140.4 L136 141.2" />
-                    <path class="k-hilt" d="M130.2 118 L127 99.6" />
-                    <path class="k-hilt-wrap" d="M129.2 113 L127.4 105.6" />
-                    <path class="k-hilt-wrap" d="M128.4 108 L126.8 101.6" />
-                    <ellipse class="k-guard" cx="130.4" cy="118" rx="4.2" ry="1.7" transform="rotate(-10 130.4 118)" />
-                    <path class="k-tassel" d="M127 99.6 C125.4 103 125.4 107.6 127 110.2" />
-                  </g>
-
-                  <!-- 奔跑速度线 -->
-                  <g class="k-lines">
-                    <path d="M40 108 H22" />
-                    <path d="M44 126 H26" />
-                    <path d="M160 108 H178" />
-                    <path d="M156 126 H174" />
-                  </g>
-
-                </g>
+        <!-- 墨蓝剑客：定稿原画立绘，七套姿态贴图按状态交叉淡入，不再矢量重画 -->
+        <div class="rig rig-knight" role="img" aria-label="墨蓝剑客">
+          <span class="k-shadow" aria-hidden="true"></span>
+          <span class="k-halo" aria-hidden="true"></span>
+          <span class="ka-stage" aria-hidden="true">
+            <img class="ka-pose" data-pose="idle" src="assets/hero-idle.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="think" src="assets/hero-think.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="run" src="assets/hero-run.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="win" src="assets/hero-win.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="sad" src="assets/hero-sad.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="doze" src="assets/hero-doze.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="wave" src="assets/hero-wave.webp" alt="" draggable="false" />
+          </span>
+          <span class="think-q-k" aria-hidden="true">
+            <svg viewBox="0 0 64 96">
+              <defs>
+                <linearGradient id="gQK" x1="0" y1="0" x2="0.25" y2="1">
+                  <stop offset="0%" stop-color="#ffe39b" />
+                  <stop offset="52%" stop-color="#f6b143" />
+                  <stop offset="100%" stop-color="#df881c" />
+                </linearGradient>
+              </defs>
+              <g class="q-body">
+                <path class="q-hook" d="M19 23 C19 9 45 8 45 24 C45 36 31 36 31 50 L31 57" />
+                <circle class="q-dot" cx="31" cy="76" r="7.6" />
               </g>
-            </g>
-          </g>
-        </svg>
+            </svg>
+          </span>
+        </div>
       </div>
 
       <!-- HUD：进度环与任务道具浮在宠物上层，两套皮肤共用 -->

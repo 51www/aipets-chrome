@@ -460,6 +460,7 @@ function doze() {
   dozing = true;
   if (root.dataset.act) delete root.dataset.act;
   root.dataset.dozing = '1';
+  applyPose();
   if (sign) sign.textContent = '睡着了';
 }
 
@@ -467,6 +468,7 @@ function wake(reason = 'state') {
   if (!dozing) return;
   dozing = false;
   delete root.dataset.dozing;
+  applyPose();
   idleSince = Date.now();
   if (sign) sign.textContent = STATE_COPY[state]?.sign || '待机中';
   if (reason === 'move' || reason === 'click') playAct('wake', 820);
@@ -490,6 +492,20 @@ function applyMood(name) {
   } else {
     root.dataset.mood = name;
   }
+  applyPose();
+}
+
+/* ---------- 剑客立绘姿态：状态映射到贴图 ---------- */
+// 剑客皮肤不再用矢量骨架，姿态由 data-pose 选一张透明底立绘，CSS 负责交叉淡入与微动作。
+function applyPose() {
+  let pose = 'idle';
+  if (state === 'thinking') pose = 'think';
+  else if (state === 'running') pose = 'run';
+  else if (state === 'success') pose = 'win';
+  else if (state === 'error') pose = 'sad';
+  else if (state === 'waiting') pose = 'wave';
+  if (dozing && pose === 'idle') pose = 'doze';
+  if (root.dataset.pose !== pose) root.dataset.pose = pose;
 }
 
 // ms > 0 表示持续时长；force 用于覆盖更高级别的情绪（比如被摸头时立刻开心）
@@ -651,6 +667,7 @@ function setState(next, options = {}) {
   }
 
   root.dataset.state = state;
+  applyPose();
   if (sign) {
     sign.textContent = state === 'success' && combo >= 2 ? `连击 ×${combo}` : STATE_COPY[state].sign;
   }

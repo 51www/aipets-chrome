@@ -1,11 +1,10 @@
 /* ============================================================
-   墨蓝剑客 · 第二套宠物皮肤
-   作用域：body[data-skin="knight"]
-   与水豚皮肤完全隔离：水豚的 .rig 在 knight 下隐藏，剑客的
-   .rig-knight 只在 knight 下显示；所有节点统一 k- 前缀，
-   不复用 pet.css 里的任何造型类名。
-   pet.js 不感知这套皮肤，全部动效由 data-state / data-mood /
-   data-act / data-dozing / is-blinking + CSS 变量驱动。
+   墨蓝剑客 · 第二套宠物皮肤（定稿原画立绘版）
+   素材：assets/hero-*.webp，全部来自同一张定稿原画，
+        透明底、统一 900×1340 画布、像素坐标对齐，
+        所以交叉淡入时人物不会跳。
+   驱动：body[data-pose] 决定显示哪一张（pet.js 的 applyPose），
+        .ka-stage 负责呼吸 / 奔跑 / 跳跃 / 下沉等微动作。
    ============================================================ */
 
 /* ---------- 皮肤切换：两套 rig 互斥 ---------- */
@@ -20,12 +19,8 @@ body[data-skin="knight"] .rig-capy {
 
 body[data-skin="knight"] .rig-knight {
   display: block;
-}
-
-/* 剑客的脚比水豚高、身量也窄一点，进度环跟着上移缩小，别飘在脚底下 */
-body[data-skin="knight"] .ground-ring {
-  transform: translateY(1px) scale(0.94);
-  transform-origin: 100px 181px;
+  position: relative;
+  z-index: 1;
 }
 
 /* ---------- 页面色调：冷调，和蜜桃水豚区分开 ---------- */
@@ -46,803 +41,263 @@ body[data-skin="knight"] .pet-header {
   border-bottom-color: rgba(96, 140, 196, 0.16);
 }
 
-/* ---------- 造型配色 ---------- */
+/* ---------- 地面投影与光环 ---------- */
 
 .rig-knight .k-shadow {
-  fill: rgba(46, 74, 112, 0.16);
-  transition: transform 0.5s var(--ease-soft), opacity 0.5s ease;
+  position: absolute;
+  left: 50%;
+  bottom: 0.4%;
+  width: 30%;
+  height: 5%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(46, 74, 112, 0.26), rgba(46, 74, 112, 0.1) 58%, rgba(46, 74, 112, 0) 80%);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  pointer-events: none;
 }
 
-.rig-knight .k-hair-back {
-  fill: url(#kHairBack);
-}
-
-.rig-knight .k-pony {
-  fill: url(#kHairBack);
-}
-
-.rig-knight .k-pony-hi {
-  fill: none;
-  stroke: #6d90bd;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  opacity: 0.35;
-}
-
-.rig-knight .k-bangs {
-  fill: url(#kHairFront);
-}
-
-.rig-knight .k-lock {
-  fill: url(#kHairFront);
-}
-
-.rig-knight .k-face {
-  fill: url(#kSkin);
-}
-
-.rig-knight .k-stocking {
-  fill: #232f44;
-}
-
-.rig-knight .k-stock-line {
-  fill: none;
-  stroke: rgba(230, 191, 106, 0.7);
-  stroke-width: 0.9;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-boot-v {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.85;
-}
-
-.rig-knight .k-chest {
-  fill: url(#kSkin);
-}
-
-.rig-knight .k-chest-line {
-  fill: none;
-  stroke: rgba(150, 86, 78, 0.32);
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-lapel {
-  fill: url(#kCloth);
-}
-
-.rig-knight .k-lapel-edge {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 0.8;
-  stroke-linecap: round;
-  opacity: 0.9;
-}
-
-.rig-knight .k-cord {
-  fill: none;
-  stroke: #24334a;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-cord-tassel {
-  fill: #b04a3e;
-}
-
-.rig-knight .k-sheath-band {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-neck {
-  fill: #f6d3bf;
-}
-
-.rig-knight .k-torso {
-  fill: url(#kRobe);
-}
-
-.rig-knight .k-skirt {
-  fill: url(#kSleeve);
-}
-
-.rig-knight .k-skirt-fold {
-  fill: none;
-  stroke: rgba(140, 176, 214, 0.28);
-  stroke-width: 1.1;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-hem {
-  fill: none;
-  stroke: #d9b25f;
-  stroke-width: 2;
-  stroke-linecap: round;
-  opacity: 0.5;
-}
-
-.rig-knight .k-neck-shadow {
-  fill: rgba(58, 40, 42, 0.16);
-}
-
-.rig-knight .k-sleeve {
-  fill: url(#kSleeve);
-  stroke: rgba(126, 162, 202, 0.32);
-  stroke-width: 0.9;
-}
-
-.rig-knight .k-hand {
-  fill: #f6d3bf;
-}
-
-.rig-knight .k-collar {
-  fill: url(#kCloth);
-}
-
-.rig-knight .k-collar-inner {
-  fill: #243343;
-}
-
-.rig-knight .k-belt {
-  fill: #182232;
-}
-
-.rig-knight .k-belt-line {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 1.3;
-}
-
-.rig-knight .k-belt-gem {
-  fill: url(#kGold);
-}
-
-.rig-knight .k-leg {
-  fill: #f2c8b1;
-}
-
-.rig-knight .k-cuff {
-  fill: none;
-  stroke: rgba(214, 231, 250, 0.55);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-boot {
-  fill: #1b2532;
-}
-
-.rig-knight .k-boot-cuff {
-  fill: none;
-  stroke: rgba(230, 191, 106, 0.75);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-sash-tail {
-  fill: none;
-  stroke: #2a3c52;
-  stroke-width: 4.2;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-foot {
-  fill: #121a24;
-}
-
-/* 背后的剑 */
-.rig-knight .k-sheath {
-  fill: none;
-  stroke: #14203a;
-  stroke-width: 5.6;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-sheath-edge {
-  fill: none;
-  stroke: #a9c7e6;
-  stroke-width: 0.9;
-  stroke-linecap: round;
-  opacity: 0.35;
-}
-
-.rig-knight .k-hilt {
-  fill: none;
-  stroke: #1e2c42;
-  stroke-width: 4.4;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-guard {
-  fill: url(#kGold);
-  stroke: none;
-}
-
-.rig-knight .k-hilt-wrap {
-  fill: none;
-  stroke: #93a9c4;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  opacity: 0.55;
-}
-
-.rig-knight .k-tassel {
-  fill: none;
-  stroke: #b04a3e;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-sheath-cap {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 3.2;
-  stroke-linecap: round;
-}
-
-/* 披帛：一条渐细的飘带，避免小尺寸下糊成白雾 */
-.rig-knight .k-ribbon {
-  fill: #e8f0fc;
-  stroke: rgba(120, 154, 196, 0.42);
-  stroke-width: 0.8;
-  opacity: 0.92;
-}
-
-.rig-knight .k-ribbon-back {
-  fill: none;
-  stroke: #cfe0f6;
-  stroke-width: 5;
-  stroke-linecap: round;
-  opacity: 0.5;
-}
-
-/* 五官 */
-.rig-knight .k-eye-white {
-  fill: #ffffff;
-}
-
-.rig-knight .k-iris {
-  fill: url(#kIris);
-}
-
-.rig-knight .k-hi {
-  fill: #ffffff;
-}
-
-.rig-knight .k-hi2 {
-  fill: #bfe0ff;
-  opacity: 0.85;
-}
-
-.rig-knight .k-lash {
-  fill: none;
-  stroke: #16243a;
-  stroke-width: 2.0;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-lid {
-  fill: none;
-  stroke: #1b2b40;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-brow path {
-  fill: none;
-  stroke: #4b6f9e;
-  stroke-width: 1.35;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-nose {
-  fill: none;
-  stroke: #d9a08d;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-mouth path {
-  fill: none;
-  stroke: #b4685f;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-mouth-open ellipse {
-  fill: #b4645c;
-}
-
-.rig-knight .k-blush {
-  fill: url(#kBlush);
-  opacity: 0.5;
-  transition: opacity 0.4s ease;
-}
-
-.rig-knight .k-tear {
-  fill: #a9dcf5;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-}
-
-.rig-knight .k-tie {
-  fill: url(#kGold);
-}
-
-.rig-knight .k-tie-ribbon {
-  fill: none;
-  stroke: #e8f0fc;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
-/* 光环 / 速度线：默认藏起来，按状态点亮 */
+/* 原画里的光环抠图时被磨掉了，这里用描边环补回来，能跟着状态呼吸 */
 .rig-knight .k-halo {
+  position: absolute;
+  left: 50%;
+  top: 0.8%;
+  width: 15.5%;
+  height: 4.4%;
+  border-radius: 50%;
+  border: calc(var(--pet-size) * 0.0062) solid rgba(255, 226, 150, 0.92);
+  box-shadow: 0 0 0.05em rgba(255, 206, 116, 0.9), 0 0 calc(var(--pet-size) * 0.03) rgba(255, 198, 96, 0.75);
+  transform: translateX(-50%) rotate(-6deg);
+  opacity: 0.82;
+  animation: ka-halo 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ka-halo {
+  0%, 100% { opacity: 0.7; transform: translateX(-50%) translateY(0) rotate(-6deg); }
+  50% { opacity: 0.95; transform: translateX(-50%) translateY(-3%) rotate(-6deg); }
+}
+
+/* ---------- 立绘层 ---------- */
+
+.rig-knight .ka-stage {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 98.6%;
+  animation: ka-breathe 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* 画布 900×1340，人物中轴在 41.8% 处，往右推 8.2% 让脚正好踩在正中央 */
+.rig-knight .ka-pose {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  width: auto;
+  transform: translateX(-41.8%);
   opacity: 0;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.26s ease;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: opacity;
 }
 
-.rig-knight .k-halo-ring {
-  fill: none;
-  stroke: url(#kGold);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-
-.rig-knight .k-halo-glow {
-  fill: url(#kGlow);
-}
-
-.rig-knight .k-lines {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.rig-knight .k-lines path {
-  fill: none;
-  stroke: #9dc2e8;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-}
-
-/* 表情三套只显示一套 */
-.rig-knight .k-eye-happy,
-.rig-knight .k-eye-shut,
-.rig-knight .k-mouth-open,
-.rig-knight .k-mouth-o,
-.rig-knight .k-mouth-frown {
-  display: none;
-}
-
-/* ---------- 骨骼设定：轴向与过渡 ---------- */
-
-.rig-knight .k-pose,
-.rig-knight .k-breath,
-.rig-knight .k-head,
-.rig-knight .k-head-look,
-.rig-knight .k-arm,
-.rig-knight .k-pony-group,
-.rig-knight .k-ribbon,
-.rig-knight .k-eyes,
-.rig-knight .k-pupil,
-.rig-knight .k-eye-open,
-.rig-knight .k-brow {
-  transform-box: view-box;
-}
-
-.rig-knight .k-eyes {
-  transform-origin: 100px 48px;
-  transition: transform 0.3s ease-out;
-}
-
-.rig-knight .k-pose {
-  transform-origin: 100px 186px;
-  transition: transform 0.55s var(--ease-bounce);
-}
-
-.rig-knight .k-breath {
-  transform-origin: 100px 186px;
-}
-
-.rig-knight .k-head {
-  transform-origin: 100px 72px;
-  transition: transform 0.5s var(--ease-bounce);
-}
-
-.rig-knight .k-head-look {
-  transform-origin: 100px 72px;
-  transform: rotate(var(--look-tilt, 0deg));
-  transition: transform 0.28s ease-out;
-}
-
-.rig-knight .k-arm-l {
-  transform-origin: 79px 84px;
-}
-
-.rig-knight .k-arm-r {
-  transform-origin: 121px 84px;
-}
-
-.rig-knight .k-arm {
-  transition: transform 0.45s var(--ease-bounce);
-}
-
-.rig-knight .k-pony-group {
-  transform-origin: 112px 30px;
-}
-
-.rig-knight .k-ribbon {
-  transform-origin: 80px 88px;
-}
-
-.rig-knight .k-pupil {
-  transform: translate(var(--look-x, 0px), var(--look-y, 0px));
-  transition: transform 0.18s ease-out;
-}
-
-.rig-knight .k-brow {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  transition: transform 0.35s var(--ease-soft);
-}
-
-/* 眨眼：只压眼皮，不缩眼球 */
-.rig-knight .k-eye-open {
-  transform-box: fill-box;
-  transform-origin: 50% 55%;
-  transition: transform 0.1s ease;
-}
-
-body.is-blinking .rig-knight .k-eye-open {
-  transform: scaleY(0.12);
-}
-
-/* ---------- 待机循环 ---------- */
-
-@keyframes k-breath {
-  0%, 100% { transform: scaleY(1); }
-  50% { transform: scaleY(1.022); }
-}
-
-@keyframes k-pony-sway {
-  0%, 100% { transform: rotate(-2.4deg); }
-  50% { transform: rotate(2.4deg); }
-}
-
-@keyframes k-pony-run {
-  0%, 100% { transform: rotate(-4deg); }
-  50% { transform: rotate(-14deg); }
-}
-
-@keyframes k-pony-droop {
-  0%, 100% { transform: rotate(3deg) translateY(1px); }
-  50% { transform: rotate(5deg) translateY(2px); }
-}
-
-@keyframes k-ribbon-sway {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-4.5deg); }
-}
-
-@keyframes k-bob {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-2.6px) scaleY(1.012); }
-}
-
-@keyframes k-hop {
-  0%, 100% { transform: translateY(0); }
-  28% { transform: translateY(-9px); }
-  52% { transform: translateY(0); }
-  70% { transform: translateY(-3.4px); }
-  86% { transform: translateY(0); }
-}
-
-@keyframes k-sag {
-  0% { transform: translateY(0); }
-  40% { transform: translateY(4px) scaleY(0.985); }
-  100% { transform: translateY(2px); }
-}
-
-@keyframes k-shake {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  20% { transform: translateX(-2px) rotate(-1deg); }
-  45% { transform: translateX(2px) rotate(1deg); }
-  70% { transform: translateX(-1.2px) rotate(-0.6deg); }
-}
-
-@keyframes k-arm-swing-l {
-  0%, 100% { transform: rotate(-40deg); }
-  50% { transform: rotate(36deg); }
-}
-
-@keyframes k-arm-swing-r {
-  0%, 100% { transform: rotate(40deg); }
-  50% { transform: rotate(-36deg); }
-}
-
-@keyframes k-wave {
-  0%, 100% { transform: rotate(-100deg); }
-  50% { transform: rotate(-124deg); }
-}
-
-@keyframes k-halo-pulse {
-  0%, 100% { opacity: 0.55; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2px); }
-}
-
-body[data-skin="knight"] .k-breath {
-  animation: k-breath 4.4s ease-in-out infinite;
-}
-
-body[data-skin="knight"] .k-pony-group {
-  animation: k-pony-sway 5.2s ease-in-out infinite;
-}
-
-body[data-skin="knight"] .k-ribbon {
-  animation: k-ribbon-sway 4.8s ease-in-out infinite;
-}
-
-/* ---------- thinking：侧头托腮 ---------- */
-
-body[data-skin="knight"][data-state="thinking"] .k-head {
-  transform: rotate(-5deg);
-}
-
-body[data-skin="knight"][data-state="thinking"] .k-arm-r {
-  transform: rotate(6deg);
-}
-
-body[data-skin="knight"][data-state="thinking"] .k-brow {
-  transform: translateY(-1.2px);
-}
-
-body[data-skin="knight"][data-state="thinking"] .k-mouth-smile {
-  display: none;
-}
-
-body[data-skin="knight"][data-state="thinking"] .k-mouth-o,
-body[data-skin="knight"][data-state="thinking"] .k-mouth-frown {
-  display: block;
-}
-
-body[data-skin="knight"][data-state="thinking"] .k-breath {
-  animation: k-breath 6.2s ease-in-out infinite;
-}
-
-/* ---------- running：前倾奔跑 ---------- */
-
-body[data-skin="knight"][data-state="running"] .k-pose {
-  transform: rotate(4deg) translateY(-1px);
-}
-
-body[data-skin="knight"][data-state="running"] .k-breath {
-  animation: k-bob 0.62s linear infinite;
-}
-
-body[data-skin="knight"][data-state="running"] .k-arm-l {
-  animation: k-arm-swing-l 0.62s ease-in-out infinite;
-}
-
-body[data-skin="knight"][data-state="running"] .k-arm-r {
-  animation: k-arm-swing-r 0.62s ease-in-out infinite;
-}
-
-body[data-skin="knight"][data-state="running"] .k-pony-group {
-  animation: k-pony-run 0.7s ease-in-out infinite;
-}
-
-body[data-skin="knight"][data-state="running"] .k-ribbon {
-  transform: rotate(-18deg);
-}
-
-body[data-skin="knight"][data-state="running"] .k-lines {
+body:not([data-pose]) .rig-knight .ka-pose[data-pose="idle"],
+body[data-pose="idle"] .rig-knight .ka-pose[data-pose="idle"],
+body[data-pose="think"] .rig-knight .ka-pose[data-pose="think"],
+body[data-pose="run"] .rig-knight .ka-pose[data-pose="run"],
+body[data-pose="win"] .rig-knight .ka-pose[data-pose="win"],
+body[data-pose="sad"] .rig-knight .ka-pose[data-pose="sad"],
+body[data-pose="doze"] .rig-knight .ka-pose[data-pose="doze"],
+body[data-pose="wave"] .rig-knight .ka-pose[data-pose="wave"] {
   opacity: 1;
 }
 
-body[data-skin="knight"][data-state="running"] .k-mouth-smile {
-  display: none;
+/* ---------- 微动作 ---------- */
+
+@keyframes ka-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-0.5%) scale(1.008); }
 }
 
-body[data-skin="knight"][data-state="running"] .k-mouth-open {
-  display: block;
+@keyframes ka-think {
+  0%, 100% { transform: translateY(0) rotate(-0.5deg); }
+  50% { transform: translateY(-0.7%) rotate(0.6deg); }
 }
 
-/* ---------- waiting：回头招手 ---------- */
-
-body[data-skin="knight"][data-state="waiting"] .k-head {
-  transform: rotate(4deg);
+@keyframes ka-run {
+  0% { transform: translateY(0) rotate(-1.4deg); }
+  35% { transform: translateY(-3.4%) rotate(0.4deg); }
+  70% { transform: translateY(-0.6%) rotate(-0.8deg); }
+  100% { transform: translateY(0) rotate(-1.4deg); }
 }
 
-body[data-skin="knight"][data-state="waiting"] .k-arm-r {
-  animation: k-wave 1.15s ease-in-out infinite;
+@keyframes ka-cheer {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  18% { transform: translateY(-4.4%) scale(0.99, 1.012); }
+  36% { transform: translateY(0) scale(1.014, 0.986); }
+  54% { transform: translateY(-2.6%) scale(0.994, 1.008); }
+  72% { transform: translateY(0) scale(1.008, 0.994); }
 }
 
-body[data-skin="knight"][data-state="waiting"] .k-pupil {
-  transition: transform 0.3s ease-out;
+@keyframes ka-sag {
+  0% { transform: translateY(0) scaleY(1); }
+  60% { transform: translateY(1.8%) scaleY(0.988); }
+  100% { transform: translateY(1.2%) scaleY(0.992); }
 }
 
-/* ---------- success：抬手庆祝 ---------- */
-
-body[data-skin="knight"][data-state="success"] .k-pose {
-  animation: k-hop 0.92s var(--ease-bounce) 2;
+@keyframes ka-doze {
+  0%, 100% { transform: translateY(0.2%) scaleY(0.994) rotate(-0.4deg); }
+  50% { transform: translateY(1%) scaleY(0.988) rotate(-1deg); }
 }
 
-body[data-skin="knight"][data-state="success"] .k-arm-l {
-  transform: rotate(122deg);
+@keyframes ka-wave {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-0.9%) rotate(0.5deg); }
 }
 
-body[data-skin="knight"][data-state="success"] .k-arm-r {
-  transform: rotate(-122deg);
+/* ---------- 状态：thinking ---------- */
+
+body[data-skin="knight"][data-state="thinking"] .ka-stage {
+  animation: ka-think 6s ease-in-out infinite;
+}
+
+/* ---------- 状态：running ---------- */
+
+body[data-skin="knight"][data-state="running"] .ka-stage {
+  animation: ka-run 0.62s linear infinite;
+}
+
+body[data-skin="knight"][data-state="running"] .k-shadow {
+  opacity: 0.7;
+  transform: translateX(-50%) scaleX(1.06);
+}
+
+/* ---------- 状态：waiting ---------- */
+
+body[data-skin="knight"][data-state="waiting"] .ka-stage {
+  animation: ka-wave 2.4s ease-in-out infinite;
+}
+
+/* ---------- 状态：success ---------- */
+
+body[data-skin="knight"][data-state="success"] .ka-stage {
+  animation: ka-cheer 1.5s ease-in-out infinite;
 }
 
 body[data-skin="knight"][data-state="success"] .k-halo {
   opacity: 1;
-  animation: k-halo-pulse 1.7s ease-in-out infinite;
+  animation: ka-halo 1.3s ease-in-out infinite;
 }
 
-body[data-skin="knight"][data-state="success"] .k-mouth-smile {
-  display: none;
+body[data-skin="knight"][data-state="success"] .k-shadow {
+  opacity: 0.55;
 }
 
-body[data-skin="knight"][data-state="success"] .k-mouth-open {
-  display: block;
+/* ---------- 状态：error ---------- */
+
+body[data-skin="knight"][data-state="error"] .ka-stage {
+  animation: ka-sag 0.6s ease forwards;
 }
 
-body[data-skin="knight"][data-state="success"] .k-blush {
-  opacity: 0.85;
-}
-
-/* ---------- error：垂头 ---------- */
-
-body[data-skin="knight"][data-state="error"] .k-head {
-  transform: rotate(7deg) translateY(2px);
-}
-
-body[data-skin="knight"][data-state="error"] .k-arm-l {
-  transform: rotate(-7deg);
-}
-
-body[data-skin="knight"][data-state="error"] .k-arm-r {
-  transform: rotate(7deg);
-}
-
-body[data-skin="knight"][data-state="error"] .k-brow-l {
-  transform: rotate(-11deg) translateY(1px);
-}
-
-body[data-skin="knight"][data-state="error"] .k-brow-r {
-  transform: rotate(11deg) translateY(1px);
-}
-
-body[data-skin="knight"][data-state="error"] .k-mouth-smile {
-  display: none;
-}
-
-body[data-skin="knight"][data-state="error"] .k-mouth-frown {
-  display: block;
-}
-
-body[data-skin="knight"][data-state="error"] .k-pony-group {
-  animation: k-pony-droop 5.6s ease-in-out infinite;
-}
-
-body[data-skin="knight"][data-state="error"] .k-tear {
-  opacity: 1;
-}
-
-/* ---------- 情绪层叠加 ---------- */
-
-body[data-skin="knight"][data-mood="happy"] .k-blush {
-  opacity: 0.9;
-}
-
-body[data-skin="knight"][data-mood="happy"] .k-eye-open {
-  display: none;
-}
-
-body[data-skin="knight"][data-mood="happy"] .k-eye-happy {
-  display: block;
-}
-
-body[data-skin="knight"][data-mood="curious"] .k-eyes,
-body[data-skin="knight"][data-mood="curious"] .k-brow-r {
-  transform: translateY(-1.4px);
-}
-
-body[data-skin="knight"][data-mood="down"] .k-tear {
-  opacity: 1;
-}
-
-body[data-skin="knight"][data-mood="down"] .k-blush {
-  opacity: 0.2;
+body[data-skin="knight"][data-state="error"] .k-halo {
+  opacity: 0.35;
+  filter: grayscale(0.5) drop-shadow(0 0 3px rgba(180, 180, 180, 0.4));
 }
 
 /* ---------- 打瞌睡 ---------- */
 
-body[data-dozing="1"] .rig-knight .k-eye-open {
-  display: none;
+body[data-skin="knight"][data-dozing="1"] .ka-stage {
+  animation: ka-doze 5.4s ease-in-out infinite;
 }
 
-body[data-dozing="1"] .rig-knight .k-eye-shut {
-  display: block;
+body[data-skin="knight"][data-dozing="1"] .k-halo {
+  opacity: 0.4;
 }
 
-body[data-dozing="1"] .rig-knight .k-head {
-  transform: rotate(9deg) translateY(3px);
+/* ---------- 情绪层：只调色不换姿态，换姿势留给状态机 ---------- */
+
+body[data-skin="knight"][data-mood="happy"] .ka-stage {
+  filter: saturate(1.08) brightness(1.03);
 }
 
-body[data-dozing="1"] .rig-knight .k-pony-group {
-  animation: k-pony-droop 6s ease-in-out infinite;
+body[data-skin="knight"][data-mood="down"] .ka-stage {
+  filter: saturate(0.86) brightness(0.98);
 }
 
-/* ---------- 待机微动作（复用 pet.js 的 ACTIONS 调度） ---------- */
-
-body[data-skin="knight"][data-act="glance"] .k-head {
-  transform: rotate(-7deg);
+body[data-skin="knight"][data-mood="sleepy"] .ka-stage {
+  filter: saturate(0.92) brightness(0.985);
 }
 
-body[data-skin="knight"][data-act="ear"] .k-head {
-  transform: rotate(5deg);
+/* ---------- HUD：对齐到宠物方格，否则进度环和道具会按整窗宽度算，跑到画面外 ---------- */
+
+body[data-skin="knight"] .rig-hud {
+  inset: 0;
+  margin: auto;
+  width: var(--pet-size);
+  height: var(--pet-size);
 }
 
-body[data-skin="knight"][data-act="stretch"] .k-arm-l {
-  transform: rotate(122deg);
+/* ---------- 进度环：剑客脚位比水豚低、也更窄 ---------- */
+
+body[data-skin="knight"] .ground-ring {
+  transform: translateY(16px) scale(0.46);
+  transform-origin: 100px 181px;
 }
 
-body[data-skin="knight"][data-act="stretch"] .k-arm-r {
-  transform: rotate(-122deg);
-}
+/* ---------- 问号：剑客头更小，共用的问号会顶出窗口，改成头顶左上方的小问号 ---------- */
 
-body[data-skin="knight"][data-act="yawn"] .k-mouth-smile {
-  display: none;
-}
-
-body[data-skin="knight"][data-act="yawn"] .k-mouth-open {
-  display: block;
-}
-
-body[data-skin="knight"][data-act="shake"] .k-pose {
-  animation: k-shake 0.5s ease-in-out;
-}
-
-body[data-skin="knight"][data-act="wake"] .k-head {
-  transform: rotate(-4deg);
-}
-
-/* ---------- 状态过渡（pet.js 的 playTransition） ---------- */
-
-body[data-skin="knight"][data-trans="pop"] .k-pose,
-body[data-skin="knight"][data-trans="hop"] .k-pose {
-  animation: k-hop 0.62s var(--ease-bounce);
-}
-
-body[data-skin="knight"][data-trans="sag"] .k-pose {
-  animation: k-sag 0.62s ease;
-}
-
-/* ---------- 摸头反馈 ---------- */
-
-body[data-skin="knight"].is-patted .rig-knight .k-head {
-  transform: rotate(-3deg) translateY(1.5px);
-}
-
-body[data-skin="knight"].is-patted .rig-knight .k-blush {
-  opacity: 0.95;
-}
-
-
-/* 剑客：头更小，问号要再抬高一点 */
 body[data-skin="knight"] .think-q {
-  top: calc(50% - var(--pet-size) * 0.82);
-  width: calc(var(--pet-size) * 0.22);
-  height: calc(var(--pet-size) * 0.28);
+  display: none;
 }
 
+.rig-knight .think-q-k {
+  position: absolute;
+  left: 20%;
+  top: 1%;
+  width: 17%;
+  height: 22%;
+  opacity: 0;
+  transform: translateY(8%) scale(0.6);
+  transform-origin: 50% 100%;
+  transition: opacity 0.28s ease, transform 0.5s var(--ease-bounce);
+  pointer-events: none;
+}
+
+.rig-knight .think-q-k svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 4px 6px rgba(198, 133, 39, 0.3));
+}
+
+.rig-knight .think-q-k .q-hook {
+  fill: none;
+  stroke: url(#gQK);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.rig-knight .think-q-k .q-dot {
+  fill: url(#gQK);
+}
+
+body[data-pose="think"] .rig-knight .think-q-k {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  animation: ka-q-float 3s ease-in-out infinite;
+}
+
+@keyframes ka-q-float {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-5%) rotate(3deg); }
+}
+
+/* ---------- 摸头：立绘不做形变，只用柔光暗示被摸到 ---------- */
+
+body[data-skin="knight"].is-patted .k-shadow {
+  transform: translateX(-50%) scaleX(0.9);
+  opacity: 0.34;
+}

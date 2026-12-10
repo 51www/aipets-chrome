@@ -227,6 +227,8 @@ function blinkOnce() {
   if (dozing || document.hidden) return;
   if (!['idle', 'running', 'waiting'].includes(state)) return;
   root.classList.add('is-blinking');
+  // 剑客的脸是整张位图，没有眼皮图层，交给形变场去压眼睛那一小块
+  window.KnightWarp?.blink?.();
   setTimeout(() => root.classList.remove('is-blinking'), 210);
 }
 

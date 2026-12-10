@@ -37,6 +37,11 @@
   const NECK = 0.80;  // 颈支点
   const WAIST = 0.52; // 腰支点
 
+  // 眼睛位置（量自 hero-idle：左右眼中心 x≈360 / 417，距发顶 130px）
+  // x1/x2 是画布宽度比例，top 是发顶往下的距离比例，rx/ry 是眼窝椭圆半径
+  const EYE = { x1: 0.400, x2: 0.463, top: 0.097, rx: 0.018, ry: 0.011 };
+  const BLINK_MS = 190;
+
   const VS = `
     attribute vec2 aPos;
     varying vec2 vUv;
@@ -59,6 +64,15 @@
     uniform float uWaist;
     uniform float uNeck;
     uniform vec3 uEv;      // 偶发小事件：x 额外倾身 / y 额外点头 / z 额外交丝
+    uniform float uBlink;  // 0 = 睁眼，1 = 闭眼
+    uniform vec3 uEye;     // x 左眼中心 / y 右眼中心 / z 眼睛所在的 v
+    uniform vec2 uEyeR;    // 眼窝椭圆半径
+
+    // 眼睛那一小块：把纹理纵向压向中轴，眼睑就当从上面盖下来了
+    float eyeMask(vec2 uv, float cx) {
+      vec2 d = vec2((uv.x - cx) / uEyeR.x, (uv.y - uEye.z) / uEyeR.y);
+      return 1.0 - smoothstep(0.72, 1.0, length(d));
+    }
 
     void main() {
       vec2 uv = vUv;
@@ -91,9 +105,22 @@
       // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍 ----
       uv.y += sin(uT * 1.35 - 0.8) * 0.006 * uBreath * smoothstep(0.78, 1.0, h);
 
+      // ---- 6. 眨眼放到取色之后做（见下方 uBlink 处理）----
+
       vec4 a = texture2D(uTexA, uv);
       vec4 b = texture2D(uTexB, uv);
-      gl_FragColor = mix(a, b, uMix);
+      vec4 col = mix(a, b, uMix);
+
+      /* 闭合眼皮：不靠压扁纹理（会把眉毛和刘海一起吸下来），
+         而是用眼睛正下方那块皮肤盖住眼睛，再压一条眼睑线。 */
+      if (uBlink > 0.002) {
+        float m = max(eyeMask(uv, uEye.x), eyeMask(uv, uEye.y)) * uBlink;
+        vec3 lid = texture2D(uTexB, vec2(uv.x, uEye.z - uEyeR.y * 2.2)).rgb;
+        col.rgb = mix(col.rgb, lid, m);
+        float band = exp(-pow((uv.y - (uEye.z - uEyeR.y * 0.3)) / (uEyeR.y * 0.3), 2.0));
+        col.rgb *= 1.0 - 0.38 * m * band;
+      }
+      gl_FragColor = col;
     }
   `;
 
@@ -185,8 +212,12 @@
       cx: gl.getUniformLocation(prog, 'uCx'),
       waist: gl.getUniformLocation(prog, 'uWaist'),
       neck: gl.getUniformLocation(prog, 'uNeck'),
-      ev: gl.getUniformLocation(prog, 'uEv')
+      ev: gl.getUniformLocation(prog, 'uEv'),
+      blink: gl.getUniformLocation(prog, 'uBlink'),
+      eye: gl.getUniformLocation(prog, 'uEye'),
+      eyeR: gl.getUniformLocation(prog, 'uEyeR')
     };
+    gl.uniform2f(uni.eyeR, EYE.rx, EYE.ry);
     gl.uniform1f(uni.cx, CX);
     gl.uniform1f(uni.waist, WAIST);
     gl.uniform1f(uni.neck, NECK);
@@ -282,6 +313,8 @@
     gl.uniform1f(uni.breath, breath * motion);
     updateEvent(now);
     gl.uniform3f(uni.ev, evNow[0] * amp * motion, evNow[1] * amp * motion, evNow[2] * amp * motion);
+    updateBlink(now);
+    gl.uniform1f(uni.blink, blinkVal);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
@@ -308,6 +341,12 @@
     if (t == null) return;
     // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
     halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
+    if (gl) updateEye(t);
+  }
+
+  // 眼睛在 uv 里的高度随姿态变（低头/歪头），得跟着发顶一起挪
+  function updateEye(top) {
+    gl.uniform3f(uni.eye, EYE.x1, EYE.x2, 1 - (top + EYE.top));
   }
 
   // 七个姿态的头顶高度不一样（举手、低头），光环得按当前姿态重新落在头顶
@@ -408,6 +447,38 @@
   let evNext = 0;
   const evNow = [0, 0, 0];
 
+  /* ---------- 眨眼：眼皮是画出来的，靠把眼睛那一小块压扁 ---------- */
+
+  let blinkStart = 0;
+  let blinkVal = 0;
+  let blinkHold = 0;  // 自测用：把眼皮钉在某个开合度
+
+  function blink() {
+    if (blinkStart) return;
+    blinkStart = performance.now();
+    // 偶尔连眨两下，看着更像真人
+    if (Math.random() < 0.18) setTimeout(blink, 260);
+  }
+
+  function updateBlink(now) {
+    if (blinkHold) {
+      blinkVal = blinkHold;
+      return;
+    }
+    if (!blinkStart) {
+      blinkVal = 0;
+      return;
+    }
+    const t = (now - blinkStart) / BLINK_MS;
+    if (t >= 1) {
+      blinkStart = 0;
+      blinkVal = 0;
+      return;
+    }
+    // 闭得快、睁得慢：0.32 关、剩下 0.68 开
+    blinkVal = t < 0.32 ? t / 0.32 : 1 - (t - 0.32) / 0.68;
+  }
+
   function updateEvent(now) {
     if (evName) {
       const t = (now - evStart) / evDur;
@@ -499,8 +570,11 @@
   window.KnightWarp = {
     setPose,
     setMotion,
+    blink,
     debug: () => headTop,
-    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName }),
+    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName, blink: +blinkVal.toFixed(2) }),
+    // 自测用：0 睁眼 / 1 闭眼
+    setBlink(v) { blinkHold = v; },
     // 自测/演示用：立刻触发一次小事件
     event(name) {
       if (!EVENTS[name]) return false;

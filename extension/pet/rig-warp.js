@@ -15,7 +15,7 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   const PARAM = {
@@ -25,7 +25,13 @@
     win: { amp: 2.2, speed: 2.0, breath: 1.8 },
     sad: { amp: 0.55, speed: 0.7, breath: 0.7 },
     doze: { amp: 0.75, speed: 0.55, breath: 1.4 },
-    wave: { amp: 1.3, speed: 1.2, breath: 1.0 }
+    wave: { amp: 1.3, speed: 1.2, breath: 1.0 },
+    // 拔刀：动作快、幅度中，像一次短促的蓄力
+    draw: { amp: 1.7, speed: 2.1, breath: 1.2 },
+    // 守候：比待机更静，只有呼吸
+    sheath: { amp: 0.62, speed: 0.75, breath: 0.9 },
+    // 伸懒腰：慢而大，胸腔起伏明显
+    stretch: { amp: 1.9, speed: 0.68, breath: 1.7 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）

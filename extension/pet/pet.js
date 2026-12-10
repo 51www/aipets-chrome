@@ -500,14 +500,48 @@ function applyMood(name) {
 
 /* ---------- 剑客立绘姿态：状态映射到贴图 ---------- */
 // 剑客皮肤不再用矢量骨架，姿态由 data-pose 选一张透明底立绘，CSS 负责交叉淡入与微动作。
+
+// 三个补充姿态：拔刀（任务刚起手）/ 守候（待机久了收刀 standby）/ 伸懒腰（守候里偶尔活动一下）
+// 时间点全部挂在"犯困阈值"上：待机到阈值的一半开始守候，守候中间夹几次伸懒腰。
+let poseHold = null;          // { name, until }：临时姿态，优先于状态
+let stretchAt = 0;            // 下一次伸懒腰的时间点
+let prevPoseState = null;     // 上一次的状态，用来判断"刚从待机起手"
+let idleVarTimer = null;
+
+function holdPose(name, ms) {
+  poseHold = { name, until: Date.now() + ms };
+}
+
+function idleVariant() {
+  if (state !== 'idle' || dozing || document.hidden) return 'idle';
+  const now = Date.now();
+  const limit = MOTION[petMotion].doze * nightFactor();
+  if (now - idleSince < limit * 0.5) return 'idle';
+  if (!stretchAt) stretchAt = now + limit * 0.18 + Math.random() * limit * 0.1;
+  if (now >= stretchAt) {
+    stretchAt = now + limit * 0.22 + Math.random() * limit * 0.12;
+    holdPose('stretch', 2800);
+  }
+  return 'sheath';
+}
+
 function applyPose() {
+  // 起手拔刀：从待机切到干活时先给一个 1.2s 的拔刀姿态，比直接跳奔跑自然
+  if (prevPoseState === 'idle' && (state === 'thinking' || state === 'running') && !dozing) {
+    holdPose('draw', 1200);
+  }
+  prevPoseState = state;
+
   let pose = 'idle';
   if (state === 'thinking') pose = 'think';
   else if (state === 'running') pose = 'run';
   else if (state === 'success') pose = 'win';
   else if (state === 'error') pose = 'sad';
   else if (state === 'waiting') pose = 'wave';
-  if (dozing && pose === 'idle') pose = 'doze';
+  if (pose === 'idle') pose = idleVariant();
+  if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
+  else if (poseHold) poseHold = null;
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }
@@ -967,6 +1001,11 @@ function startBehaviors() {
   scheduleBlink();
   scheduleAct();
   checkDoze();
+  // 待机变体（收刀守候 / 伸懒腰）不是状态切换触发的，得自己轮询
+  clearInterval(idleVarTimer);
+  idleVarTimer = setInterval(() => {
+    if (state === 'idle' && !document.hidden) applyPose();
+  }, 1200);
 
   document.addEventListener('mousemove', (event) => {
     setLook(event.clientX, event.clientY);
@@ -1090,6 +1129,12 @@ if (nativeShell) {
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
+// 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘
+window.setPetPose = (pose, ms = 6000) => {
+  holdPose(pose, ms);
+  applyPose();
+  return root.dataset.pose;
+};
 window.setPetSkin = (skin) => {
   if (skin) root.dataset.skin = skin;
 };

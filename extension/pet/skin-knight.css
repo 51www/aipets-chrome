@@ -124,7 +124,10 @@ body[data-pose="run"] .rig-knight .ka-pose[data-pose="run"],
 body[data-pose="win"] .rig-knight .ka-pose[data-pose="win"],
 body[data-pose="sad"] .rig-knight .ka-pose[data-pose="sad"],
 body[data-pose="doze"] .rig-knight .ka-pose[data-pose="doze"],
-body[data-pose="wave"] .rig-knight .ka-pose[data-pose="wave"] {
+body[data-pose="wave"] .rig-knight .ka-pose[data-pose="wave"],
+body[data-pose="draw"] .rig-knight .ka-pose[data-pose="draw"],
+body[data-pose="sheath"] .rig-knight .ka-pose[data-pose="sheath"],
+body[data-pose="stretch"] .rig-knight .ka-pose[data-pose="stretch"] {
   opacity: 1;
 }
 

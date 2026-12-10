@@ -323,3 +323,13 @@ body[data-skin="knight"].is-patted .k-shadow {
   transform: translateX(-50%) scaleX(0.9);
   opacity: 0.34;
 }
+
+/* ---------- 悬浮模式：剑客也必须透明，别把页面底色和阴影带进原生浮窗 ---------- */
+
+body[data-float="1"][data-skin="knight"],
+body[data-float="1"][data-skin="knight"] .pet-window {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}

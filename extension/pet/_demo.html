@@ -64,7 +64,7 @@
 </head>
 <body>
   <h1>噼里啪啦 · 二期动效 Demo</h1>
-  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调</p>
+  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调 / 情绪叠加 / 分区摸头 / 状态过渡</p>
 
   <div class="wrap">
     <div class="stage">
@@ -105,12 +105,29 @@
       </div>
 
       <div class="group">
+        <h2>情绪（叠在状态之上，不换姿势）</h2>
+        <div class="row" id="moods">
+          <button data-mood="neutral" class="on">平静</button>
+          <button data-mood="happy">开心</button>
+          <button data-mood="curious">好奇</button>
+          <button data-mood="down">低落</button>
+          <button data-mood="sleepy">困倦</button>
+        </div>
+        <p class="note">真实运行时：完成→开心 9s、失败→低落 8s、等待→好奇；熟了以后默认偏开心。</p>
+      </div>
+
+      <div class="group">
         <h2>小动作</h2>
         <div class="row">
           <button id="btnBlink">眨个眼</button>
-          <button id="btnPat">摸摸头</button>
           <button id="btnDoze">打瞌睡</button>
           <button id="btnWake">叫醒</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button data-pat="top">摸头顶</button>
+          <button data-pat="left">摸左脸</button>
+          <button data-pat="right">摸右脸</button>
+          <button data-pat="combo">连摸三下</button>
         </div>
         <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
         <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
@@ -126,6 +143,17 @@
           <button data-state="success" data-combo="3">连击庆祝</button>
         </div>
         <p class="note">真实运行时会按停留时长自动升级，这里是把“待久以后”的样子直接摆出来。</p>
+      </div>
+
+      <div class="group">
+        <h2>时段（只改气氛）</h2>
+        <div class="row" id="times">
+          <button data-hour="7">清晨</button>
+          <button data-hour="12">白天</button>
+          <button data-hour="19">黄昏</button>
+          <button data-hour="23">夜里</button>
+        </div>
+        <p class="note">真实运行会按系统时间自动切；夜里色调偏冷、眨眼更慢、也更容易犯困。</p>
       </div>
 
       <div class="group">
@@ -169,6 +197,7 @@
     bindGroup('#states', 'state', 'state');
     bindGroup('#motions', 'motion', 'motion');
     bindGroup('#skins', 'skin', 'skin');
+    bindGroup('#moods', 'mood', 'mood');
 
     /* 尺寸滑块：拖动即预览 */
     const sizeRange = document.querySelector('#sizeRange');
@@ -189,9 +218,30 @@
     });
 
     document.querySelector('#btnBlink').addEventListener('click', () => post({ blink: true }));
-    document.querySelector('#btnPat').addEventListener('click', () => post({ pat: true }));
     document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
     document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));
+
+    /* 时段切换 */
+    document.querySelectorAll('#times [data-hour]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#times button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ time: Number(button.dataset.hour) });
+      });
+    });
+
+    /* 分区域摸头：连摸三下就是连击 */
+    document.querySelectorAll('[data-pat]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (button.dataset.pat === 'combo') {
+          post({ pat: true, patZone: 'face' });
+          setTimeout(() => post({ pat: true, patZone: 'left' }), 260);
+          setTimeout(() => post({ pat: true, patZone: 'right' }), 520);
+          return;
+        }
+        post({ pat: true, patZone: button.dataset.pat });
+      });
+    });
 
     /* 长时状态：直接把“待久以后”的档位摆出来 */
     document.querySelectorAll('[data-dwell], [data-combo]').forEach((button) => {

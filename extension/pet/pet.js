@@ -54,6 +54,67 @@ function setCaption(state) {
 }
 
 const chromeApi = typeof chrome !== 'undefined' && chrome?.runtime?.id ? chrome : null;
+
+/* ---------- 时间感知：早上/白天/黄昏/夜里 ---------- */
+
+// 时段只改"气氛"，不改状态：色调偏冷、夜里更容易犯困、换时段打个招呼
+const TIME_GREET = {
+  dawn: '早上好～',
+  day: '',
+  dusk: '天黑啦，开个灯',
+  night: '夜深了，早点休息'
+};
+
+let timeSlotName = '';
+let timeTimer = null;
+let greetTimer = null;
+let forceHour = null;
+
+function slotForHour(hour) {
+  if (hour >= 5 && hour < 8) return 'dawn';
+  if (hour >= 8 && hour < 18) return 'day';
+  if (hour >= 18 && hour < 22) return 'dusk';
+  return 'night';
+}
+
+// 夜里更容易困、眨眼更慢
+function nightFactor() {
+  if (timeSlotName === 'night') return 0.55;
+  if (timeSlotName === 'dusk') return 0.8;
+  return 1;
+}
+
+function showGreeting(text, ms = 3600) {
+  if (!captionEl || !captionText || !text) return;
+  if (captionTimer) {
+    clearInterval(captionTimer);
+    captionTimer = null;
+  }
+  captionText.classList.remove('swap');
+  captionText.textContent = text;
+  captionEl.classList.add('show');
+  clearTimeout(greetTimer);
+  greetTimer = setTimeout(() => {
+    if (!CAPTION_LINES[state]) captionEl.classList.remove('show');
+  }, ms);
+}
+
+function applyTime(announce = false, hour = new Date().getHours()) {
+  const next = slotForHour(hour);
+  if (next === timeSlotName) return;
+  const first = !timeSlotName;
+  timeSlotName = next;
+  root.dataset.time = next;
+  if (announce || first) {
+    setTimeout(() => showGreeting(TIME_GREET[next], 3600), first ? 900 : 0);
+  }
+}
+
+function startTime(hour) {
+  applyTime(false, Number.isFinite(hour) ? hour : new Date().getHours());
+  clearInterval(timeTimer);
+  timeTimer = setInterval(() => applyTime(true), 60000);
+}
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- 形象配置：连续尺寸（百分比）+ 三档动效强度 ---------- */
@@ -154,10 +215,11 @@ function scheduleBlink() {
   clearTimeout(blinkTimer);
   if (reduceMotion) return;
   const [min, max] = MOTION[petMotion].blink;
+  const scale = timeSlotName === 'night' ? 1.4 : 1;
   blinkTimer = setTimeout(() => {
     blinkOnce();
     scheduleBlink();
-  }, min + Math.random() * (max - min));
+  }, (min + Math.random() * (max - min)) * scale);
 }
 
 function blinkOnce() {
@@ -257,6 +319,7 @@ let lastSuccessAt = 0;
 /* ---------- 摸头亲密度 ---------- */
 
 const PAT_KEY = 'aipets.pats';
+const ACC_KEY = 'aipets.acc';
 let pats = 0;
 try {
   pats = Number(localStorage.getItem(PAT_KEY)) || 0;
@@ -265,6 +328,20 @@ try {
 }
 let lastPatAt = 0;
 let patTimer = null;
+
+// 摸头攒够次数解锁配饰，只庆祝第一次
+const ACC_UNLOCKS = [
+  { cls: 'has-flower', at: 5, name: '小雏菊' },
+  { cls: 'has-crown', at: 50, name: '小皇冠' }
+];
+
+function announceUnlock(name) {
+  fx.setMode('confetti');
+  setTimeout(() => {
+    fx.setMode(null);
+  }, 2400);
+  showGreeting(`解锁配饰：${name}`, 3400);
+}
 
 function bondLevel() {
   if (pats >= 50) return 3;
@@ -280,30 +357,86 @@ function applyBond() {
   } else if (root.dataset.bond) {
     delete root.dataset.bond;
   }
+
+  let seen = {};
+  try {
+    seen = JSON.parse(localStorage.getItem(ACC_KEY) || '{}') || {};
+  } catch {
+    seen = {};
+  }
+
+  let fresh = '';
+  for (const item of ACC_UNLOCKS) {
+    const owned = pats >= item.at;
+    root.classList.toggle(item.cls, owned);
+    if (owned && !seen[item.cls]) {
+      seen[item.cls] = 1;
+      fresh = item.name;
+    }
+  }
+  try {
+    localStorage.setItem(ACC_KEY, JSON.stringify(seen));
+  } catch {
+  }
+
   try {
     localStorage.setItem(PAT_KEY, String(pats));
   } catch {
   }
+
+  if (fresh) announceUnlock(fresh);
 }
 
-function pat() {
+let patTimes = [];
+let comboTimer = null;
+
+// 按点击位置分区：宠物盒子归一化后，上半是头顶，左右两侧是脸颊，中间是正脸
+function patZoneFromPoint(clientX, clientY) {
+  const rect = petEl?.getBoundingClientRect();
+  if (!rect || !rect.width || !Number.isFinite(clientX)) return 'face';
+  const nx = (clientX - rect.left) / rect.width;
+  const ny = (clientY - rect.top) / rect.height;
+  if (ny < 0.34) return 'top';
+  if (ny > 0.64) return 'face';
+  if (nx < 0.44) return 'left';
+  if (nx > 0.56) return 'right';
+  return 'face';
+}
+
+function pat(zone = 'face') {
   const now = Date.now();
-  if (now - lastPatAt < 320) return;
+  if (now - lastPatAt < 220) return;
   lastPatAt = now;
   pats += 1;
   applyBond();
+  setMood('happy', 5000, true);
 
   if (dozing) wake('click');
 
-  if (['idle', 'waiting', 'success', 'error'].includes(state)) {
-    root.classList.remove('is-patted');
-    void root.offsetWidth;
-    root.classList.add('is-patted');
-    clearTimeout(patTimer);
-    patTimer = setTimeout(() => root.classList.remove('is-patted'), 1150);
+  // 1.8 秒内连摸三下算一次连击
+  patTimes = patTimes.filter((t) => now - t < 1800);
+  patTimes.push(now);
+  const comboHit = patTimes.length >= 3;
+  if (comboHit) patTimes = [];
+
+  root.classList.remove('is-patted', 'pat-left', 'pat-right', 'pat-combo');
+  void root.offsetWidth;
+  if (zone === 'left') root.classList.add('pat-left');
+  else if (zone === 'right') root.classList.add('pat-right');
+  else root.classList.add('is-patted');
+  if (comboHit) root.classList.add('pat-combo');
+
+  clearTimeout(patTimer);
+  patTimer = setTimeout(() => {
+    root.classList.remove('is-patted', 'pat-left', 'pat-right');
+  }, 1150);
+
+  clearTimeout(comboTimer);
+  if (comboHit) {
+    comboTimer = setTimeout(() => root.classList.remove('pat-combo'), 1500);
   }
 
-  window.parent?.postMessage?.({ type: 'aipets-pet', pats, bond: bondLevel() }, '*');
+  window.parent?.postMessage?.({ type: 'aipets-pet', pats, bond: bondLevel(), zone, combo: comboHit }, '*');
 }
 
 /* ---------- 打瞌睡 / 惊醒 ---------- */
@@ -316,7 +449,8 @@ function checkDoze() {
   clearInterval(dozeTimer);
   dozeTimer = setInterval(() => {
     if (dozing || state !== 'idle' || document.hidden) return;
-    if (Date.now() - idleSince < MOTION[petMotion].doze) return;
+    const limit = MOTION[petMotion].doze * nightFactor();
+    if (Date.now() - idleSince < limit) return;
     doze();
   }, 3000);
 }
@@ -336,6 +470,59 @@ function wake(reason = 'state') {
   idleSince = Date.now();
   if (sign) sign.textContent = STATE_COPY[state]?.sign || '待机中';
   if (reason === 'move' || reason === 'click') playAct('wake', 820);
+  setMood('curious', 3500);
+}
+
+/* ---------- 情绪层：和状态解耦 ---------- */
+
+// 状态决定"在干什么"，情绪决定"心情怎么样"。情绪只改腮红、光环、眉毛、尾巴节奏，
+// 不碰姿态相关的 transform，所以可以在任何状态上叠加。
+const MOOD_LEVEL = { neutral: 0, sleepy: 1, curious: 2, happy: 3, down: 3 };
+
+let moodName = 'neutral';
+let moodUntil = 0;
+let moodTimer = null;
+
+function applyMood(name) {
+  moodName = name;
+  if (name === 'neutral') {
+    if (root.dataset.mood) delete root.dataset.mood;
+  } else {
+    root.dataset.mood = name;
+  }
+}
+
+// ms > 0 表示持续时长；force 用于覆盖更高级别的情绪（比如被摸头时立刻开心）
+function setMood(name, ms = 0, force = false) {
+  const next = MOOD_LEVEL[name] === undefined ? 'neutral' : name;
+  const now = Date.now();
+  const active = moodUntil > now;
+  if (!force && active && MOOD_LEVEL[next] < MOOD_LEVEL[moodName]) return;
+  moodUntil = ms ? now + ms : 0;
+  applyMood(next);
+}
+
+// 没有临时情绪时的底噪：等待时好奇、待太久犯困、熟了以后默认开心
+function baselineMood() {
+  if (dozing) return 'sleepy';
+  if (state === 'waiting') return 'curious';
+  if (state === 'thinking' || state === 'running') return 'neutral';
+  if (state === 'idle' && Date.now() - idleSince > (timeSlotName === 'night' ? 20000 : 45000)) return 'sleepy';
+  if (bondLevel() >= 2) return 'happy';
+  return 'neutral';
+}
+
+function refreshMood() {
+  if (moodUntil && Date.now() < moodUntil) return;
+  moodUntil = 0;
+  applyMood(baselineMood());
+}
+
+function startMood() {
+  clearInterval(moodTimer);
+  moodUntil = 0;
+  applyMood(baselineMood());
+  moodTimer = setInterval(refreshMood, 1000);
 }
 
 /* ---------- 来源标签：等待 / 成功 / 失败时显示 3~5 个字，标出是哪个智能体在调用 ---------- */
@@ -374,7 +561,33 @@ let state = 'idle';
 let successTimer = null;
 let holdState = false;
 
+/* 状态切换时的过渡动作：给 #pet 一段几百毫秒的形变，避免"啪"地一下换姿势 */
+const TRANSITIONS = {
+  idle: 'settle',
+  thinking: 'lift',
+  running: 'hop',
+  waiting: 'nudge',
+  success: 'pop',
+  error: 'sag'
+};
+
+let transTimer = null;
+let booted = false;
+
+function playTransition(next) {
+  const kind = TRANSITIONS[next];
+  if (!kind || !booted) return;
+  delete root.dataset.trans;
+  void root.offsetWidth;
+  root.dataset.trans = kind;
+  clearTimeout(transTimer);
+  transTimer = setTimeout(() => {
+    if (root.dataset.trans === kind) delete root.dataset.trans;
+  }, 620);
+}
+
 function setState(next, options = {}) {
+  const prev = state;
   state = STATE_COPY[next] ? next : 'idle';
   if (successTimer) {
     clearTimeout(successTimer);
@@ -409,6 +622,12 @@ function setState(next, options = {}) {
   );
 
   onStateChange();
+
+  if (prev !== state) playTransition(state);
+
+  if (state === 'success') setMood('happy', 9000);
+  else if (state === 'error') setMood('down', 8000);
+  else if (state === 'waiting') setMood('curious', 6000);
 
   if (state === 'success' && !holdState) {
     successTimer = setTimeout(() => setState('idle'), 10000);
@@ -645,12 +864,16 @@ const fx = (() => {
 
 function startBehaviors() {
   applyBond();
+  startMood();
+  startTime(forceHour);
   stateSince = Date.now();
   tickDwell();
   clearInterval(dwellTimer);
   dwellTimer = setInterval(tickDwell, 1000);
 
-  document.querySelector('#patZone')?.addEventListener('click', () => pat());
+  document.querySelector('#patZone')?.addEventListener('click', (event) => {
+    pat(patZoneFromPoint(event.clientX, event.clientY));
+  });
 
   if (reduceMotion) {
     root.dataset.motion = 'quiet';
@@ -670,6 +893,8 @@ function startBehaviors() {
   window.aipetsOverlay?.onCursor?.((point) => {
     setLook(Number(point?.x), Number(point?.y));
   });
+
+  booted = true;
 }
 
 async function load() {
@@ -698,6 +923,8 @@ async function load() {
 
   if (params.get('size')) applySize(params.get('size'));
   if (params.get('motion')) applyMotion(params.get('motion'));
+  if (params.get('skin')) root.dataset.skin = params.get('skin');
+  if (params.get('hour')) forceHour = Number(params.get('hour'));
 
   if (previewState) {
     holdState = true;
@@ -770,6 +997,7 @@ window.setPetLook = setLook;
 window.setPetConfig = (config = {}) => {
   if (config.size) applySize(config.size);
   if (config.motion) applyMotion(config.motion);
+  if (config.skin) root.dataset.skin = config.skin;
 };
 window.setPetDozing = (on) => {
   if (on) {
@@ -780,6 +1008,13 @@ window.setPetDozing = (on) => {
 };
 window.getPetPats = () => pats;
 window.setPetFx = (mode) => fx.setMode(mode);
+window.setPetMood = (name, ms = 0) => setMood(name, ms, true);
+window.patPet = (zone = 'face') => pat(zone);
+window.setPetTime = (hour) => startTime(Number(hour));
+window.setPetPats = (value) => {
+  pats = Math.max(0, Number(value) || 0);
+  applyBond();
+};
 
 /* demo 控制台：用 postMessage，跨域 iframe（含 file://）也能驱动 */
 window.addEventListener('message', (event) => {
@@ -808,7 +1043,15 @@ window.addEventListener('message', (event) => {
   }
 
   if (data.pat) {
-    pat();
+    pat(data.patZone || 'face');
+  }
+
+  if (data.mood) {
+    window.setPetMood(data.mood, data.moodMs || (data.mood === 'neutral' ? 0 : 8000));
+  }
+
+  if (data.time) {
+    window.setPetTime(data.time);
   }
 
   if (data.dwell) {

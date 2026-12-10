@@ -236,6 +236,9 @@ button {
 
 .rig-hud {
   z-index: 4;
+  inset: 0 0 auto 0;
+  height: auto;
+  aspect-ratio: 1 / 1;
 }
 
 .rig-ground {

@@ -24,7 +24,7 @@ body[data-skin="knight"] .rig-knight {
 
 /* 剑客的脚比水豚高、身量也窄一点，进度环跟着上移缩小，别飘在脚底下 */
 body[data-skin="knight"] .ground-ring {
-  transform: translateY(-16px) scale(0.86);
+  transform: translateY(1px) scale(0.94);
   transform-origin: 100px 181px;
 }
 
@@ -58,18 +58,15 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-pony {
-  fill: none;
-  stroke: url(#kHairBack);
-  stroke-width: 13;
-  stroke-linecap: round;
+  fill: url(#kHairBack);
 }
 
 .rig-knight .k-pony-hi {
   fill: none;
-  stroke: #8dbcf0;
-  stroke-width: 3.4;
+  stroke: #6d90bd;
+  stroke-width: 2.6;
   stroke-linecap: round;
-  opacity: 0.42;
+  opacity: 0.35;
 }
 
 .rig-knight .k-bangs {
@@ -84,8 +81,69 @@ body[data-skin="knight"] .pet-header {
   fill: url(#kSkin);
 }
 
+.rig-knight .k-stocking {
+  fill: #232f44;
+}
+
+.rig-knight .k-stock-line {
+  fill: none;
+  stroke: rgba(230, 191, 106, 0.7);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.rig-knight .k-boot-v {
+  fill: none;
+  stroke: url(#kGold);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+.rig-knight .k-chest {
+  fill: url(#kSkin);
+}
+
+.rig-knight .k-chest-line {
+  fill: none;
+  stroke: rgba(150, 86, 78, 0.32);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.rig-knight .k-lapel {
+  fill: url(#kCloth);
+}
+
+.rig-knight .k-lapel-edge {
+  fill: none;
+  stroke: url(#kGold);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.rig-knight .k-cord {
+  fill: none;
+  stroke: #24334a;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.rig-knight .k-cord-tassel {
+  fill: #b04a3e;
+}
+
+.rig-knight .k-sheath-band {
+  fill: none;
+  stroke: url(#kGold);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
 .rig-knight .k-neck {
-  fill: #f3c9b4;
+  fill: #f6d3bf;
 }
 
 .rig-knight .k-torso {
@@ -105,8 +163,8 @@ body[data-skin="knight"] .pet-header {
 
 .rig-knight .k-hem {
   fill: none;
-  stroke: #dbe7f6;
-  stroke-width: 3.2;
+  stroke: #d9b25f;
+  stroke-width: 2;
   stroke-linecap: round;
   opacity: 0.5;
 }
@@ -122,7 +180,7 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-hand {
-  fill: #f4cdb8;
+  fill: #f6d3bf;
 }
 
 .rig-knight .k-collar {
@@ -134,7 +192,7 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-belt {
-  fill: #2a3c52;
+  fill: #182232;
 }
 
 .rig-knight .k-belt-line {
@@ -147,8 +205,33 @@ body[data-skin="knight"] .pet-header {
   fill: url(#kGold);
 }
 
+.rig-knight .k-leg {
+  fill: #f2c8b1;
+}
+
+.rig-knight .k-cuff {
+  fill: none;
+  stroke: rgba(214, 231, 250, 0.55);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
 .rig-knight .k-boot {
   fill: #1b2532;
+}
+
+.rig-knight .k-boot-cuff {
+  fill: none;
+  stroke: rgba(230, 191, 106, 0.75);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.rig-knight .k-sash-tail {
+  fill: none;
+  stroke: #2a3c52;
+  stroke-width: 4.2;
+  stroke-linecap: round;
 }
 
 .rig-knight .k-foot {
@@ -158,44 +241,50 @@ body[data-skin="knight"] .pet-header {
 /* 背后的剑 */
 .rig-knight .k-sheath {
   fill: none;
-  stroke: #1b2432;
-  stroke-width: 9.5;
+  stroke: #14203a;
+  stroke-width: 5.6;
   stroke-linecap: round;
 }
 
 .rig-knight .k-sheath-edge {
   fill: none;
-  stroke: #e6bf6a;
-  stroke-width: 1.2;
+  stroke: #a9c7e6;
+  stroke-width: 0.9;
   stroke-linecap: round;
-  opacity: 0.55;
+  opacity: 0.35;
 }
 
 .rig-knight .k-hilt {
   fill: none;
-  stroke: #35496a;
-  stroke-width: 7;
+  stroke: #1e2c42;
+  stroke-width: 4.4;
   stroke-linecap: round;
 }
 
 .rig-knight .k-guard {
+  fill: url(#kGold);
+  stroke: none;
+}
+
+.rig-knight .k-hilt-wrap {
   fill: none;
-  stroke: url(#kGold);
-  stroke-width: 4;
+  stroke: #93a9c4;
+  stroke-width: 1.4;
   stroke-linecap: round;
+  opacity: 0.55;
 }
 
 .rig-knight .k-tassel {
   fill: none;
-  stroke: #c4563c;
-  stroke-width: 2.2;
+  stroke: #b04a3e;
+  stroke-width: 1.5;
   stroke-linecap: round;
 }
 
 .rig-knight .k-sheath-cap {
   fill: none;
   stroke: url(#kGold);
-  stroke-width: 4.5;
+  stroke-width: 3.2;
   stroke-linecap: round;
 }
 
@@ -235,8 +324,8 @@ body[data-skin="knight"] .pet-header {
 
 .rig-knight .k-lash {
   fill: none;
-  stroke: #1b2b40;
-  stroke-width: 2.6;
+  stroke: #16243a;
+  stroke-width: 2.0;
   stroke-linecap: round;
 }
 
@@ -249,8 +338,8 @@ body[data-skin="knight"] .pet-header {
 
 .rig-knight .k-brow path {
   fill: none;
-  stroke: #46618a;
-  stroke-width: 1.6;
+  stroke: #4b6f9e;
+  stroke-width: 1.35;
   stroke-linecap: round;
 }
 
@@ -350,7 +439,7 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-eyes {
-  transform-origin: 100px 79px;
+  transform-origin: 100px 48px;
   transition: transform 0.3s ease-out;
 }
 
@@ -364,22 +453,22 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-head {
-  transform-origin: 100px 106px;
+  transform-origin: 100px 72px;
   transition: transform 0.5s var(--ease-bounce);
 }
 
 .rig-knight .k-head-look {
-  transform-origin: 100px 106px;
+  transform-origin: 100px 72px;
   transform: rotate(var(--look-tilt, 0deg));
   transition: transform 0.28s ease-out;
 }
 
 .rig-knight .k-arm-l {
-  transform-origin: 79px 114px;
+  transform-origin: 79px 84px;
 }
 
 .rig-knight .k-arm-r {
-  transform-origin: 121px 114px;
+  transform-origin: 121px 84px;
 }
 
 .rig-knight .k-arm {
@@ -387,11 +476,11 @@ body[data-skin="knight"] .pet-header {
 }
 
 .rig-knight .k-pony-group {
-  transform-origin: 110px 40px;
+  transform-origin: 112px 30px;
 }
 
 .rig-knight .k-ribbon {
-  transform-origin: 78px 117px;
+  transform-origin: 80px 88px;
 }
 
 .rig-knight .k-pupil {
@@ -508,7 +597,7 @@ body[data-skin="knight"][data-state="thinking"] .k-head {
 }
 
 body[data-skin="knight"][data-state="thinking"] .k-arm-r {
-  transform: rotate(104deg);
+  transform: rotate(6deg);
 }
 
 body[data-skin="knight"][data-state="thinking"] .k-brow {
@@ -748,3 +837,12 @@ body[data-skin="knight"].is-patted .rig-knight .k-head {
 body[data-skin="knight"].is-patted .rig-knight .k-blush {
   opacity: 0.95;
 }
+
+
+/* 剑客：头更小，问号要再抬高一点 */
+body[data-skin="knight"] .think-q {
+  top: calc(50% - var(--pet-size) * 0.82);
+  width: calc(var(--pet-size) * 0.22);
+  height: calc(var(--pet-size) * 0.28);
+}
+

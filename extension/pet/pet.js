@@ -506,6 +506,7 @@ function applyMood(name) {
 let poseHold = null;          // { name, until }：临时姿态，优先于状态
 let stretchAt = 0;            // 下一次伸懒腰的时间点
 let prevPoseState = null;     // 上一次的状态，用来判断"刚从待机起手"
+let sitAt = 0;                // 下一次夜里坐下歇口气的时间点
 let idleVarTimer = null;
 
 function holdPose(name, ms) {
@@ -517,6 +518,11 @@ function idleVariant() {
   const now = Date.now();
   const limit = MOTION[petMotion].doze * nightFactor();
   if (now - idleSince < limit * 0.5) return 'idle';
+  // 夜里守着也没事干：偶尔铺开衣摆坐一会儿，坐 9 秒自己起身
+  if (timeSlotName === 'night' && now >= sitAt) {
+    sitAt = now + limit * 0.25 + Math.random() * limit * 0.2;
+    holdPose('sit', 9000);
+  }
   if (!stretchAt) stretchAt = now + limit * 0.18 + Math.random() * limit * 0.1;
   if (now >= stretchAt) {
     stretchAt = now + limit * 0.22 + Math.random() * limit * 0.12;
@@ -541,7 +547,7 @@ function applyPose() {
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
-  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch')) pose = 'doze';
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }

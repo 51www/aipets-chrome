@@ -15,7 +15,7 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   const PARAM = {
@@ -31,7 +31,9 @@
     // 守候：比待机更静，只有呼吸
     sheath: { amp: 0.62, speed: 0.75, breath: 0.9 },
     // 伸懒腰：慢而大，胸腔起伏明显
-    stretch: { amp: 1.9, speed: 0.68, breath: 1.7 }
+    stretch: { amp: 1.9, speed: 0.68, breath: 1.7 },
+    // 席地而坐：动作收得很小，只有呼吸和一点点歪头
+    sit: { amp: 0.7, speed: 0.6, breath: 1.35 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -46,6 +48,9 @@
   // 眼睛位置（量自 hero-idle：左右眼中心 x≈360 / 417，距发顶 130px）
   // x1/x2 是画布宽度比例，top 是发顶往下的距离比例，rx/ry 是眼窝椭圆半径
   const EYE = { x1: 0.400, x2: 0.463, top: 0.097, rx: 0.018, ry: 0.011 };
+
+  // 坐姿整个人矮了一截、头也垂着，眼睛位置完全不能用站姿那套，单独覆盖
+  const EYE_POSE = { sit: { x1: 0.402, x2: 0.462, top: 0.109, rx: 0.019, ry: 0.0115 } };
   const BLINK_MS = 190;
 
   const VS = `
@@ -351,12 +356,14 @@
     if (t == null) return;
     // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
     halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
-    if (gl) updateEye(t);
+    if (gl) updateEye(t, pose);
   }
 
-  // 眼睛在 uv 里的高度随姿态变（低头/歪头），得跟着发顶一起挪
-  function updateEye(top) {
-    gl.uniform3f(uni.eye, EYE.x1, EYE.x2, 1 - (top + EYE.top));
+  // 眼睛在 uv 里的高度随姿态变（低头/歪头/坐在地上），得跟着发顶一起挪
+  function updateEye(top, pose) {
+    const e = EYE_POSE[pose] || EYE;
+    gl.uniform3f(uni.eye, e.x1, e.x2, 1 - (top + e.top));
+    gl.uniform2f(uni.eyeR, e.rx, e.ry);
   }
 
   // 七个姿态的头顶高度不一样（举手、低头），光环得按当前姿态重新落在头顶

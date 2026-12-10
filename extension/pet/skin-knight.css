@@ -26,19 +26,32 @@ body[data-skin="knight"] .rig-knight {
 /* ---------- 页面色调：冷调，和蜜桃水豚区分开 ---------- */
 
 body[data-skin="knight"] {
-  --ink: #1d2b3d;
-  --muted: #6d8098;
+  /* 剑客自己的取色入口：以后加暗色主题/自定义取色只改这几个 --k-*，
+     不用在几十条规则里翻 rgba 字面量 */
+  --k-ink: #1d2b3d;
+  --k-muted: #6d8098;
+  --k-line: 96 140 196;    /* 边框/分隔线 */
+  --k-panel: 250 253 255;  /* 面板底 */
+  --k-shadow: 38 64 104;   /* 投影 */
+  --k-floor: 46 74 112;    /* 地面阴影 */
+  --k-halo: 255 226 150;   /* 光环主色 */
+  --k-halo-2: 255 206 116;
+  --k-halo-3: 255 198 96;
+  --k-gold: 198 133 39;    /* 金饰/描边 */
+  --k-ash: 180 180 180;    /* 低落时的灰 */
+  --ink: var(--k-ink);
+  --muted: var(--k-muted);
   background: radial-gradient(circle at 50% 34%, #fbfdff 0%, #ecf3fb 72%);
 }
 
 body[data-skin="knight"] .pet-window {
-  border-color: rgba(96, 140, 196, 0.26);
-  background: rgba(250, 253, 255, 0.95);
-  box-shadow: 0 10px 26px rgba(38, 64, 104, 0.18);
+  border-color: rgb(var(--k-line) / 0.26);
+  background: rgb(var(--k-panel) / 0.95);
+  box-shadow: 0 10px 26px rgb(var(--k-shadow) / 0.18);
 }
 
 body[data-skin="knight"] .pet-header {
-  border-bottom-color: rgba(96, 140, 196, 0.16);
+  border-bottom-color: rgb(var(--k-line) / 0.16);
 }
 
 /* ---------- 地面投影与光环 ---------- */
@@ -51,7 +64,7 @@ body[data-skin="knight"] .pet-header {
   height: 5%;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(46, 74, 112, 0.26), rgba(46, 74, 112, 0.1) 58%, rgba(46, 74, 112, 0) 80%);
+  background: radial-gradient(closest-side, rgb(var(--k-floor) / 0.26), rgb(var(--k-floor) / 0.1) 58%, rgb(var(--k-floor) / 0) 80%);
   transition: opacity 0.4s ease, transform 0.4s ease;
   pointer-events: none;
 }
@@ -64,8 +77,8 @@ body[data-skin="knight"] .pet-header {
   width: 15.5%;
   height: 4.4%;
   border-radius: 50%;
-  border: calc(var(--pet-size) * 0.0062) solid rgba(255, 226, 150, 0.92);
-  box-shadow: 0 0 0.05em rgba(255, 206, 116, 0.9), 0 0 calc(var(--pet-size) * 0.03) rgba(255, 198, 96, 0.75);
+  border: calc(var(--pet-size) * 0.0062) solid rgb(var(--k-halo) / 0.92);
+  box-shadow: 0 0 0.05em rgb(var(--k-halo-2) / 0.9), 0 0 calc(var(--pet-size) * 0.03) rgb(var(--k-halo-3) / 0.75);
   transform: translateX(-50%) rotate(-6deg);
   opacity: 0.82;
   animation: ka-halo 4.4s ease-in-out infinite;
@@ -232,7 +245,7 @@ body[data-skin="knight"][data-state="error"] .ka-stage {
 
 body[data-skin="knight"][data-state="error"] .k-halo {
   opacity: 0.35;
-  filter: grayscale(0.5) drop-shadow(0 0 3px rgba(180, 180, 180, 0.4));
+  filter: grayscale(0.5) drop-shadow(0 0 3px rgb(var(--k-ash) / 0.4));
 }
 
 /* ---------- 打瞌睡 ---------- */
@@ -299,7 +312,7 @@ body[data-skin="knight"] .think-q {
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 4px 6px rgba(198, 133, 39, 0.3));
+  filter: drop-shadow(0 4px 6px rgb(var(--k-gold) / 0.3));
 }
 
 .rig-knight .think-q-k .q-hook {
@@ -339,4 +352,98 @@ body[data-float="1"][data-skin="knight"] .pet-window {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* ---------- 时间氛围：四档色温，和情绪滤色叠在一起（不是互相覆盖） ---------- */
+
+body[data-skin="knight"][data-time="dawn"] .rig-knight {
+  filter: brightness(1.02) saturate(0.97) hue-rotate(8deg);
+}
+
+body[data-skin="knight"][data-time="day"] .rig-knight {
+  filter: none;
+}
+
+body[data-skin="knight"][data-time="dusk"] .rig-knight {
+  filter: brightness(1.02) saturate(1.08) sepia(0.14);
+}
+
+body[data-skin="knight"][data-time="night"] .rig-knight {
+  filter: brightness(0.9) saturate(0.92) hue-rotate(-8deg) contrast(1.04);
+}
+
+/* ---------- 摸头：热区跟着剑客的头走，反应换成沉一下 + 光环亮一下 ---------- */
+
+body[data-skin="knight"] .pat-zone {
+  top: calc(50% - var(--pet-size) * 0.46);
+  width: calc(var(--pet-size) * 0.32);
+  height: calc(var(--pet-size) * 0.26);
+}
+
+/* 爱心从剑客头顶冒，水豚那套位置在 60% 高度，对剑客来说掉在胸口 */
+body[data-skin="knight"] .hearts {
+  top: 6%;
+}
+
+body[data-skin="knight"] .ka-stage {
+  transition: transform 0.18s ease-out;
+}
+
+body[data-skin="knight"].is-patted .ka-stage {
+  transform: translateY(0.5%) scaleY(0.993);
+}
+
+body[data-skin="knight"].is-patted .k-halo {
+  opacity: 1;
+  box-shadow: 0 0 0.05em rgb(var(--k-halo-2) / 1),
+    0 0 calc(var(--pet-size) * 0.045) rgb(var(--k-halo-3) / 0.95);
+}
+
+/* ---------- 亲密度：5 / 20 / 50 次，脚下光圈与光环逐级变亮 ---------- */
+
+.rig-knight .k-shadow::after {
+  content: "";
+  position: absolute;
+  inset: -22%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--k-halo-3) / 0.55), rgb(var(--k-halo-3) / 0) 74%);
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  pointer-events: none;
+}
+
+body[data-skin="knight"][data-bond="1"] .k-shadow::after {
+  opacity: 0.32;
+}
+
+body[data-skin="knight"][data-bond="2"] .k-shadow::after {
+  opacity: 0.58;
+}
+
+body[data-skin="knight"][data-bond="3"] .k-shadow::after {
+  inset: -30%;
+  opacity: 0.95;
+  animation: k-bond-breathe 5.2s ease-in-out infinite;
+}
+
+@keyframes k-bond-breathe {
+  0%, 100% { opacity: 0.8; }
+  50% { opacity: 1; }
+}
+
+body[data-skin="knight"][data-bond="2"] .k-halo {
+  opacity: 0.95;
+}
+
+body[data-skin="knight"][data-bond="3"] .k-halo {
+  opacity: 1;
+  border-width: calc(var(--pet-size) * 0.0074);
+  box-shadow: 0 0 0.06em rgb(var(--k-halo-2) / 1),
+    0 0 calc(var(--pet-size) * 0.05) rgb(var(--k-halo-3) / 0.85);
+}
+
+/* ---------- 任务道具：锚点由 rig-warp 按当前姿态的头顶位置算出 ---------- */
+
+body[data-skin="knight"] .rig-hud .props .prop {
+  transform: translate(var(--prop-x, 26px), var(--prop-y, 20px));
 }

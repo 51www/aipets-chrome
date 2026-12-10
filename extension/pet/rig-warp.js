@@ -58,6 +58,7 @@
     uniform float uCx;
     uniform float uWaist;
     uniform float uNeck;
+    uniform vec3 uEv;      // 偶发小事件：x 额外倾身 / y 额外点头 / z 额外交丝
 
     void main() {
       vec2 uv = vUv;
@@ -65,7 +66,7 @@
 
       // ---- 1. 腰部支点：上半身像活人一样前后微倾，腿脚完全不动 ----
       float wb = smoothstep(0.44, 0.96, h);
-      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb;
+      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb + uEv.x * wb;
       vec2 q = uv - vec2(uCx, uWaist);
       float sb = sin(bend);
       float cb = cos(bend);
@@ -73,7 +74,7 @@
 
       // ---- 2. 颈支点：头部再多偏一点，落在腰部动作之后，形成跟随 ----
       float wn = smoothstep(0.74, 1.0, h);
-      float nod = sin(uT * 0.86 - 0.55) * 0.052 * uAmp * wn;
+      float nod = sin(uT * 0.86 - 0.55) * 0.052 * uAmp * wn + uEv.y * wn;
       vec2 r = uv - vec2(uCx, uNeck);
       float sn = sin(nod);
       float cn = cos(nod);
@@ -81,7 +82,7 @@
 
       // ---- 3. 发丝：相位最晚，幅度最大，只有头顶/马尾这一段 ----
       float wh = smoothstep(0.66, 1.0, h);
-      uv.x += sin(uT * 1.05 - 1.15) * 0.024 * uAmp * wh;
+      uv.x += sin(uT * 1.05 - 1.15) * 0.024 * uAmp * wh + uEv.z * wh;
 
       // ---- 4. 呼吸：胸腹容积变化，纵向起伏 ----
       float belly = smoothstep(0.38, 0.62, h) * (1.0 - smoothstep(0.68, 0.88, h));
@@ -183,7 +184,8 @@
       breath: gl.getUniformLocation(prog, 'uBreath'),
       cx: gl.getUniformLocation(prog, 'uCx'),
       waist: gl.getUniformLocation(prog, 'uWaist'),
-      neck: gl.getUniformLocation(prog, 'uNeck')
+      neck: gl.getUniformLocation(prog, 'uNeck'),
+      ev: gl.getUniformLocation(prog, 'uEv')
     };
     gl.uniform1f(uni.cx, CX);
     gl.uniform1f(uni.waist, WAIST);
@@ -247,6 +249,7 @@
         uploadPose(pose);
         if (pose === curPose) document.body.dataset.warp = 'on';
         updateHaloPlacement(pose);
+        updatePropAnchor(pose);
       }
     }, { once: true });
     return null;
@@ -277,6 +280,8 @@
     gl.uniform1f(uni.t, ((now - t0) / 1000) * speed);
     gl.uniform1f(uni.amp, amp * motion);
     gl.uniform1f(uni.breath, breath * motion);
+    updateEvent(now);
+    gl.uniform3f(uni.ev, evNow[0] * amp * motion, evNow[1] * amp * motion, evNow[2] * amp * motion);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
@@ -288,8 +293,10 @@
       const b = breath * motion;
       const bend = Math.sin(tt * 0.86) * 0.048 * a;
       const nod = Math.sin(tt * 0.86 - 0.55) * 0.052 * a;
-      const dx = (bend * 0.30 + nod * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b;
+      const ex = evNow[0] * a;
+      const ey = evNow[1] * a;
+      const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
+      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b + ey * 0.55;
       const petH = canvas.clientHeight || 400;
       halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
     }
@@ -351,6 +358,7 @@
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');
     updateHaloPlacement(pose);
+    updatePropAnchor(pose);
     if (pose === curPose) {
       start();
       return;
@@ -368,11 +376,139 @@
     motion = MOTION[mode] || MOTION.quiet;
   }
 
+  /* ---------- 偶发小事件：不用新素材，拿形变场拼低频动作 ----------
+     纯正弦叠加看五分钟就腻，所以每隔 9~17 秒插一个小动作：
+     整理马尾 / 抬眼看刀 / 换重心。只在待机时触发。 */
+
+  const EVENT_MIN = 9000;
+  const EVENT_MAX = 17000;
+  const EVENTS = {
+    // 整理马尾：头小幅左右两下，发丝跟着甩
+    mane(t) {
+      const s = Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI);
+      return [0.004 * s, -0.008 * s, 0.028 * s];
+    },
+    // 抬眼看刀：颈支点小角度上扬，末尾回位
+    blade(t) {
+      const up = Math.sin(Math.min(1, t * 1.7) * Math.PI * 0.5);
+      const back = t > 0.72 ? (t - 0.72) / 0.28 : 0;
+      const k = up * (1 - back);
+      return [0.0, 0.030 * k, 0.012 * k];
+    },
+    // 换重心：腰支点做一次不对称倾
+    shift(t) {
+      const s = Math.sin(t * Math.PI);
+      return [0.042 * s, 0.010 * s, 0.014 * s];
+    }
+  };
+
+  let evName = null;
+  let evStart = 0;
+  let evDur = 0;
+  let evNext = 0;
+  const evNow = [0, 0, 0];
+
+  function updateEvent(now) {
+    if (evName) {
+      const t = (now - evStart) / evDur;
+      if (t >= 1 || curPose !== 'idle' || document.hidden) {
+        evName = null;
+        evNow[0] = evNow[1] = evNow[2] = 0;
+        evNext = now + EVENT_MIN + Math.random() * (EVENT_MAX - EVENT_MIN);
+      } else {
+        const v = EVENTS[evName](t);
+        evNow[0] = v[0];
+        evNow[1] = v[1];
+        evNow[2] = v[2];
+      }
+      return;
+    }
+    if (curPose !== 'idle' || document.hidden) {
+      evNext = now + 4000;
+      return;
+    }
+    if (!evNext) evNext = now + EVENT_MIN;
+    if (now < evNext) return;
+    const names = Object.keys(EVENTS);
+    evName = names[(Math.random() * names.length) | 0];
+    evStart = now;
+    evDur = 1800 + Math.random() * 900;
+  }
+
+  /* ---------- 道具锚点：按当前姿态的头顶位置重排 ----------
+     道具是 rig-hud 里 SVG 的 translate(32 62)，那是按水豚头侧定的；
+     剑客头更高更小，照搬会压在头发上。这里用和光环同一套量测结果换算。 */
+
+  const headBox = {};
+
+  // 头顶往下 12% 这一段里人物的左右边界
+  function measureBox(pose) {
+    if (headBox[pose]) return headBox[pose];
+    const img = imgs[pose];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const s = 0.25;
+    const w = Math.round(W * s);
+    const h = Math.round(H * s);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    const x0 = Math.round(w * 0.2);
+    const x1 = Math.round(w * 0.8);
+    let top = -1;
+    for (let y = 0; y < h && top < 0; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 40) {
+          top = y;
+          break;
+        }
+      }
+    }
+    if (top < 0) return null;
+    let left = w;
+    let right = 0;
+    const yEnd = Math.min(h, top + Math.round(h * 0.12));
+    for (let y = top; y < yEnd; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 40) {
+          if (x < left) left = x;
+          if (x > right) right = x;
+        }
+      }
+    }
+    headBox[pose] = { top: top / h, left: left / w, right: right / w };
+    return headBox[pose];
+  }
+
+  // 画布像素坐标 → rig-hud 的 200×200 方格
+  const KX = (W / H) * 200;
+  const toUserX = (fx) => 100 + (fx - CX) * KX;
+  const toUserY = (fy) => fy * 200;
+
+  function updatePropAnchor(pose) {
+    const box = measureBox(pose);
+    if (!box) return;
+    const px = toUserX(box.left) - 10;   // 头左侧留一点空，别压到光环左端
+    const py = toUserY(box.top) + 2;
+    document.body.style.setProperty('--prop-x', `${px.toFixed(1)}px`);
+    document.body.style.setProperty('--prop-y', `${py.toFixed(1)}px`);
+  }
+
   window.KnightWarp = {
     setPose,
     setMotion,
     debug: () => headTop,
-    info: () => ({ gl2, alive: Object.keys(tex) })
+    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName }),
+    // 自测/演示用：立刻触发一次小事件
+    event(name) {
+      if (!EVENTS[name]) return false;
+      evName = name;
+      evStart = performance.now();
+      evDur = 2400;
+      return true;
+    }
   };
 
   // 贴图加载完后把静态 <img> 藏掉，露出 canvas

@@ -34,6 +34,9 @@ export function petSizePx(percent) {
 
 export const PET_MOTIONS = new Set(['quiet', 'normal', 'lively']);
 
+/* 宠物皮肤：default/sakura/mint/sunset 是水豚配色板，knight 是墨蓝剑客（独立 SVG 骨架） */
+export const PET_SKINS = new Set(['default', 'sakura', 'mint', 'sunset', 'knight']);
+
 export const SUPPORTED_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
 export const ACTIVE_STATES = new Set(['thinking', 'running', 'waiting']);
 export const HISTORY_LIMIT = 50;
@@ -47,6 +50,7 @@ export function normalizeConfig(input = {}) {
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
     volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_CONFIG.volume,
     petSize: normalizePetSize(input.petSize ?? DEFAULT_CONFIG.petSize),
+    petSkin: PET_SKINS.has(input.petSkin) ? input.petSkin : DEFAULT_CONFIG.petSkin,
     petMotion: PET_MOTIONS.has(input.petMotion) ? input.petMotion : DEFAULT_CONFIG.petMotion,
     soundEnabled: Boolean(input.soundEnabled ?? DEFAULT_CONFIG.soundEnabled),
     bridgeEnabled: Boolean(input.bridgeEnabled ?? DEFAULT_CONFIG.bridgeEnabled)

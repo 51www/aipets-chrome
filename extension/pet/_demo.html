@@ -64,7 +64,7 @@
 </head>
 <body>
   <h1>噼里啪啦 · 二期动效 Demo</h1>
-  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调 / 情绪叠加 / 分区摸头 / 状态过渡</p>
+  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调 / 情绪叠加 / 分区摸头 / 状态过渡 / 时间感知 / 成就配饰 / 进度环 / 任务道具 / 五套皮肤</p>
 
   <div class="wrap">
     <div class="stage">
@@ -160,9 +160,31 @@
         <h2>皮肤</h2>
         <div class="row" id="skins">
           <button data-skin="default" class="on">蜜桃</button>
+          <button data-skin="sakura">樱花</button>
           <button data-skin="mint">薄荷</button>
           <button data-skin="sunset">日落</button>
+          <button data-skin="knight">剑客</button>
         </div>
+        <p class="note">前四套是同一只水豚换色板（毛色、光环、腮红、道具一起换），剑客是另一套骨架。</p>
+      </div>
+
+      <div class="group">
+        <h2>进度环与道具</h2>
+        <div class="row" id="progress">
+          <button data-progress="0">0%</button>
+          <button data-progress="35">35%</button>
+          <button data-progress="70">70%</button>
+          <button data-progress="100">100%</button>
+          <button data-progress="none">不确定</button>
+        </div>
+        <div class="row" style="margin-top:8px" id="props">
+          <button data-prop="code">代码</button>
+          <button data-prop="write">写作</button>
+          <button data-prop="search">检索</button>
+          <button data-prop="chat">对话</button>
+          <button data-prop="none">无</button>
+        </div>
+        <p class="note">真实运行时进度来自任务上报（progress 字段），道具按来源和标题自动推断。</p>
       </div>
 
       <p class="note">
@@ -198,6 +220,27 @@
     bindGroup('#motions', 'motion', 'motion');
     bindGroup('#skins', 'skin', 'skin');
     bindGroup('#moods', 'mood', 'mood');
+
+    /* 进度环：先切到「工作中」，再推进度 */
+    document.querySelectorAll('#progress [data-progress]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#progress button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ state: 'running' });
+        const raw = button.dataset.progress;
+        post({ progress: raw === 'none' ? 'indeterminate' : Number(raw) });
+      });
+    });
+
+    /* 任务类型道具 */
+    document.querySelectorAll('#props [data-prop]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#props button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ state: 'running' });
+        post({ prop: button.dataset.prop === 'none' ? '' : button.dataset.prop });
+      });
+    });
 
     /* 尺寸滑块：拖动即预览 */
     const sizeRange = document.querySelector('#sizeRange');

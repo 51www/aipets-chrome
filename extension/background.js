@@ -126,11 +126,16 @@ async function setConfig(partial) {
   }
 
   // 悬浮宠物是独立进程，外观变化要经本机桥中转一次
-  if (nativePort && (current.petSize !== next.petSize || current.petMotion !== next.petMotion)) {
+  if (
+    nativePort &&
+    (current.petSize !== next.petSize ||
+      current.petMotion !== next.petMotion ||
+      current.petSkin !== next.petSkin)
+  ) {
     try {
       nativePort.postMessage({
         type: 'PET_CONFIG',
-        config: { petSize: next.petSize, petMotion: next.petMotion }
+        config: { petSize: next.petSize, petMotion: next.petMotion, petSkin: next.petSkin }
       });
     } catch {
     }
@@ -350,6 +355,8 @@ async function handleTaskEvent(input) {
     taskId: input.taskId,
     source: input.source || 'unknown',
     state: input.state,
+    label: input.label || '',
+    prop: input.prop || existing?.prop || '',
     title: input.title || '未命名任务',
     message: input.message || '',
     progress: typeof input.progress === 'number' ? input.progress : existing?.progress ?? null,
@@ -383,7 +390,7 @@ async function handleTaskEvent(input) {
 
   await refreshIndicators(tasks);
   await updateIconForState(task.state, tasks);
-  await notifyPet(task.state);
+  await notifyPet(task.state, { label: task.label, progress: task.progress, prop: task.prop });
 
   if (shouldNotify(config, task.state, task.level)) {
     await createNotification(task);
@@ -493,9 +500,15 @@ async function updateIconForState(state, tasks) {
   await chrome.alarms.clear(iconAlarmName);
 }
 
-async function notifyPet(state) {
+async function notifyPet(state, extra = {}) {
   try {
-    await chrome.runtime.sendMessage({ type: 'PET_STATE', state });
+    await chrome.runtime.sendMessage({
+      type: 'PET_STATE',
+      state,
+      label: extra.label || '',
+      progress: Number.isFinite(extra.progress) ? extra.progress : undefined,
+      prop: extra.prop || ''
+    });
   } catch {
   }
 }
@@ -656,6 +669,16 @@ async function currentPetState() {
   return dominantState(tasks);
 }
 
+/* 当前最该展示的任务：等确认 > 执行 > 思考，用来给宠物带进度和道具 */
+async function currentPetTask() {
+  const map = await getTasks();
+  const state = dominantState(map);
+  const hit = Object.values(map)
+    .filter((task) => task?.state === state)
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  return hit || null;
+}
+
 async function handleExtensionMessage(message) {
   if (!message || typeof message !== 'object') {
     return { ok: false, error: '空消息' };
@@ -717,7 +740,11 @@ async function handleExtensionMessage(message) {
         try {
           nativePort.postMessage({
             type: 'PET_CONFIG',
-            config: { petSize: current.petSize, petMotion: current.petMotion }
+            config: {
+              petSize: current.petSize,
+              petMotion: current.petMotion,
+              petSkin: current.petSkin
+            }
           });
         } catch {
         }
@@ -732,7 +759,16 @@ async function handleExtensionMessage(message) {
     }
 
     case 'GET_PET_STATE': {
-      return { ok: true, state: await currentPetState(), connected: connection.connected };
+      const [state, task, config] = await Promise.all([currentPetState(), currentPetTask(), getConfig()]);
+      return {
+        ok: true,
+        state,
+        connected: connection.connected,
+        label: task?.label || '',
+        progress: typeof task?.progress === 'number' ? task.progress : undefined,
+        prop: task?.prop || '',
+        config
+      };
     }
 
     case 'CLEAR_HISTORY': {

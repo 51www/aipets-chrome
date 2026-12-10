@@ -574,6 +574,52 @@ const TRANSITIONS = {
 let transTimer = null;
 let booted = false;
 
+/* ---------- 进度环：脚下弧线，只有思考/执行时才有意义 ---------- */
+const BUSY_STATES = new Set(['thinking', 'running']);
+let progressTimer = null;
+
+function clearProgress() {
+  if (progressTimer) {
+    clearTimeout(progressTimer);
+    progressTimer = null;
+  }
+  delete root.dataset.prog;
+}
+
+function setProgress(value) {
+  if (progressTimer) {
+    clearTimeout(progressTimer);
+    progressTimer = null;
+  }
+  if (!BUSY_STATES.has(state)) {
+    delete root.dataset.prog;
+    return;
+  }
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (Number.isFinite(numeric) && value !== null && value !== undefined) {
+    // 允许传 0~1 的小数或 0~100 的百分数
+    const pct = Math.max(0, Math.min(100, numeric <= 1 ? numeric * 100 : numeric));
+    root.style.setProperty('--prog', String(Math.round(pct * 10) / 10));
+    root.dataset.prog = 'on';
+  } else if (state === 'running') {
+    // 执行中没带进度：转一段固定弧，比空着好读；思考态已经有问号了，不再叠
+    root.dataset.prog = 'indeterminate';
+  } else {
+    delete root.dataset.prog;
+  }
+}
+
+/* ---------- 任务类型道具：按在干什么浮一个小图标 ---------- */
+const PROP_KINDS = new Set(['code', 'write', 'search', 'chat']);
+
+function setProp(kind, force = false) {
+  if (kind && PROP_KINDS.has(kind) && (force || BUSY_STATES.has(state))) {
+    root.dataset.prop = kind;
+  } else {
+    delete root.dataset.prop;
+  }
+}
+
 function playTransition(next) {
   const kind = TRANSITIONS[next];
   if (!kind || !booted) return;
@@ -610,6 +656,23 @@ function setState(next, options = {}) {
   }
   setCaption(state);
   setSourceTag(state, typeof options?.label === 'string' ? options.label : '');
+  setProp(typeof options?.prop === 'string' ? options.prop : '', false);
+
+  // 进度环：干活时按进度扫，收尾时填满一下再收
+  if (state === 'success') {
+    root.style.setProperty('--prog', '100');
+    delete root.dataset.prop;
+    root.dataset.prog = 'done';
+    if (progressTimer) clearTimeout(progressTimer);
+    progressTimer = setTimeout(() => {
+      progressTimer = null;
+      delete root.dataset.prog;
+    }, 1500);
+  } else if (state === 'thinking' || state === 'running') {
+    setProgress(options?.progress);
+  } else {
+    clearProgress();
+  }
 
   fx.setMode(
     state === 'success'
@@ -916,7 +979,11 @@ async function load() {
     }
 
     if (statusResponse?.ok) {
-      setState(statusResponse.state, { label: statusResponse.label });
+      setState(statusResponse.state, {
+        label: statusResponse.label,
+        progress: statusResponse.progress,
+        prop: statusResponse.prop
+      });
       if (connectionText) connectionText.textContent = statusResponse.connected ? '已连接' : '未连接';
     }
   }
@@ -943,11 +1010,19 @@ closeButton?.addEventListener('click', async () => {
 if (chromeApi) {
   chromeApi.runtime.onMessage.addListener((message) => {
     if (message?.type === 'PET_STATE') {
-      setState(message.state, { label: message.label });
+      setState(message.state, {
+        label: message.label,
+        progress: message.progress,
+        prop: message.prop
+      });
     }
 
     if (message?.type === 'STATE_UPDATED' && message.task?.state) {
-      setState(message.task.state, { label: message.task.label });
+      setState(message.task.state, {
+        label: message.task.label,
+        progress: message.task.progress,
+        prop: message.task.prop
+      });
     }
 
     if (message?.type === 'CONFIG_UPDATED' && message.config) {
@@ -994,10 +1069,16 @@ if (nativeShell) {
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
+window.setPetSkin = (skin) => {
+  if (skin) root.dataset.skin = skin;
+};
 window.setPetConfig = (config = {}) => {
   if (config.size) applySize(config.size);
   if (config.motion) applyMotion(config.motion);
   if (config.skin) root.dataset.skin = config.skin;
+};
+window.setPetSkin = (skin) => {
+  if (skin) root.dataset.skin = skin;
 };
 window.setPetDozing = (on) => {
   if (on) {
@@ -1009,6 +1090,8 @@ window.setPetDozing = (on) => {
 window.getPetPats = () => pats;
 window.setPetFx = (mode) => fx.setMode(mode);
 window.setPetMood = (name, ms = 0) => setMood(name, ms, true);
+window.setPetProgress = (value) => setProgress(value);
+window.setPetProp = (kind) => setProp(kind, false);
 window.patPet = (zone = 'face') => pat(zone);
 window.setPetTime = (hour) => startTime(Number(hour));
 window.setPetPats = (value) => {
@@ -1036,6 +1119,21 @@ window.addEventListener('message', (event) => {
 
   if (data.skin) {
     root.dataset.skin = data.skin;
+  }
+
+  if (data.prop) {
+    setProp(data.prop, true);
+  }
+
+  if (data.progress !== undefined) {
+    if (data.progress === 'indeterminate') {
+      root.dataset.prog = 'indeterminate';
+    } else if (data.progress === null) {
+      delete root.dataset.prog;
+    } else {
+      root.style.setProperty('--prog', String(data.progress));
+      root.dataset.prog = 'on';
+    }
   }
 
   if (data.blink) {

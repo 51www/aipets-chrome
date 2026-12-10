@@ -14,6 +14,33 @@ const SOURCE_LABELS = {
   other: '其他'
 };
 
+// 宠物身边的小道具：按来源猜"在干什么"，标题里出现更明确的关键词时以标题为准
+const PROP_BY_SOURCE = {
+  codebuddy: 'code',
+  trae: 'code',
+  mcode: 'code',
+  cursor: 'code',
+  claude: 'code',
+  doubao: 'chat',
+  workbuddy: 'chat'
+};
+
+const PROP_RULES = [
+  { prop: 'search', re: /搜|检索|查找|调研|资料|research|search/i },
+  { prop: 'write', re: /写|文档|报告|总结|稿|方案|write|draft|doc/i },
+  { prop: 'code', re: /代码|开发|重构|修复|调试|接口|bug|code|refactor|debug|fix/i }
+];
+
+export const SUPPORTED_PROPS = new Set(['code', 'write', 'search', 'chat']);
+
+function inferProp(source, title) {
+  const text = String(title || '');
+  for (const rule of PROP_RULES) {
+    if (rule.re.test(text)) return rule.prop;
+  }
+  return PROP_BY_SOURCE[source] || 'chat';
+}
+
 function cleanString(value, fallback, maxLength = 300) {
   if (typeof value !== 'string') return fallback;
   const trimmed = value.trim();
@@ -60,6 +87,7 @@ export function normalizeEvent(input) {
   const level = input.level === 'urgent' ? 'urgent' : 'normal';
   const progress = Number(input.progress);
   const label = cleanString(input.label, '', 12) || SOURCE_LABELS[source] || '';
+  const prop = SUPPORTED_PROPS.has(input.prop) ? input.prop : inferProp(source, title);
 
   return {
     token,
@@ -67,6 +95,7 @@ export function normalizeEvent(input) {
     source,
     state,
     label,
+    prop,
     title,
     message,
     progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : null,

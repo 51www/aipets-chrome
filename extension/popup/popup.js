@@ -15,6 +15,7 @@ const elements = {
   sizeValue: document.querySelector('#sizeValue'),
   sizePresets: document.querySelector('#sizePresets'),
   motionGroup: document.querySelector('#motionGroup'),
+  skinGroup: document.querySelector('#skinGroup'),
   bondText: document.querySelector('#bondText'),
   guideToggle: document.querySelector('#guideToggle'),
   setupGuide: document.querySelector('#setupGuide'),
@@ -129,6 +130,7 @@ function render(state) {
 
   elements.tokenValue.value = state?.config?.token || '';
   markSegment(elements.motionGroup, 'motion', state?.config?.petMotion || 'normal');
+  markSegment(elements.skinGroup, 'skin', state?.config?.petSkin || 'default');
   renderSize(state?.config?.petSize ?? 100);
   renderBond();
   elements.errorBox.hidden = !error;
@@ -243,6 +245,7 @@ elements.sizePresets?.addEventListener('click', (event) => {
   commitSize(button.dataset.size);
 });
 elements.motionGroup?.addEventListener('click', (event) => changeConfig(event, 'motion', 'petMotion'));
+elements.skinGroup?.addEventListener('click', (event) => changeConfig(event, 'skin', 'petSkin'));
 
 chrome.runtime.onMessage.addListener((message) => {
   if (

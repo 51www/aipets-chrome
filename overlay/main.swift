@@ -174,11 +174,16 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         switch type {
         case "state":
             if let state = message["state"] as? String {
-                setPetState(state)
+                setPetState(
+                    state,
+                    label: message["label"] as? String ?? "",
+                    progress: message["progress"] as? Double,
+                    prop: message["prop"] as? String ?? ""
+                )
             }
         case "skin":
             if let skin = message["skin"] as? String {
-                evaluate("window.setPetSkin(\(jsString(skin)))")
+                evaluate("window.setPetConfig && window.setPetConfig({skin: \(jsString(skin))})")
             }
         case "close":
             NSApp.terminate(nil)
@@ -187,8 +192,15 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         }
     }
 
-    private func setPetState(_ state: String) {
-        evaluate("window.setPetState(\(jsString(state)))")
+    private func setPetState(_ state: String, label: String = "", progress: Double? = nil, prop: String = "") {
+        var options = "label: \(jsString(label))"
+        if let progress {
+            options += ", progress: \(progress)"
+        }
+        if !prop.isEmpty {
+            options += ", prop: \(jsString(prop))"
+        }
+        evaluate("window.setPetState && window.setPetState(\(jsString(state)), {\(options)})")
     }
 
     private func evaluate(_ script: String) {
@@ -224,7 +236,8 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
             let config = body["config"] as? [String: Any] ?? [:]
             let size = petSizePercent(config["petSize"])
             let motion = config["petMotion"] as? String ?? "normal"
-            evaluate("window.setPetConfig && window.setPetConfig({size: \(Int(size)), motion: \(jsString(motion))})")
+            let skin = config["petSkin"] as? String ?? "default"
+            evaluate("window.setPetConfig && window.setPetConfig({size: \(Int(size)), motion: \(jsString(motion)), skin: \(jsString(skin))})")
         case "drag":
             guard
                 let dx = body["dx"] as? Double,

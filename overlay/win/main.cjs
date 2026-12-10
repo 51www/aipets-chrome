@@ -44,6 +44,8 @@ let tray = null;
 let loaded = false;
 let pendingState = 'idle';
 let pendingLabel = '';
+let pendingProgress = null;
+let pendingProp = '';
 let clickThrough = false;
 
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -145,11 +147,12 @@ function createWindow() {
 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setMenuBarVisibility(false);
-  win.loadFile(PET_PAGE, { query: { float: '1', size: startSize, motion: startMotion } });
+  const startSkin = ['default', 'sakura', 'mint', 'sunset', 'knight'].includes(config.petSkin) ? config.petSkin : 'default';
+  win.loadFile(PET_PAGE, { query: { float: '1', size: startSize, motion: startMotion, skin: startSkin } });
 
   win.webContents.on('did-finish-load', () => {
     loaded = true;
-    if (!readStateFile()) applyState(pendingState, pendingLabel);
+    if (!readStateFile()) applyState(pendingState, pendingLabel, pendingProgress, pendingProp);
   });
 
   win.once('ready-to-show', () => {
@@ -169,16 +172,20 @@ function createWindow() {
   });
 }
 
-function applyState(state, label) {
+function applyState(state, label, progress = null, prop = '') {
   const next = VALID_STATES.has(state) ? state : 'idle';
   pendingState = next;
   pendingLabel = typeof label === 'string' ? label : '';
+  pendingProgress = Number.isFinite(progress) ? Number(progress) : null;
+  pendingProp = typeof prop === 'string' ? prop : '';
   if (!win || win.isDestroyed() || !loaded) return;
   win.webContents
     .executeJavaScript(
-      `window.setPetState && window.setPetState(${JSON.stringify(next)}, { label: ${JSON.stringify(
-        pendingLabel
-      )} })`
+      `window.setPetState && window.setPetState(${JSON.stringify(next)}, ${JSON.stringify({
+        label: pendingLabel,
+        progress: pendingProgress,
+        prop: pendingProp
+      })})`
     )
     .catch(() => {});
 }
@@ -197,7 +204,12 @@ function readStateFile() {
       return false;
     }
     lastStateTs = ts;
-    applyState(data.state, typeof data.label === 'string' ? data.label : '');
+    applyState(
+      data.state,
+      typeof data.label === 'string' ? data.label : '',
+      Number.isFinite(data.progress) ? Number(data.progress) : null,
+      typeof data.prop === 'string' ? data.prop : ''
+    );
     debugLog('state-file', data.state, ts);
     return true;
   } catch {
@@ -375,7 +387,8 @@ function applyConfigToPage(config = {}) {
     .executeJavaScript(
       `window.setPetConfig && window.setPetConfig(${JSON.stringify({
         size: config.petSize,
-        motion: config.petMotion
+        motion: config.petMotion,
+        skin: config.petSkin
       })})`
     )
     .catch(() => {});
@@ -391,7 +404,7 @@ function handleMessage(raw) {
 
   switch (message?.type) {
     case 'state':
-      applyState(message.state);
+      applyState(message.state, message.label, message.progress, message.prop);
       break;
     case 'config': {
       const config = message.config || {};

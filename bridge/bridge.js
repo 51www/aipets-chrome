@@ -23,6 +23,8 @@ let overlayStartedAt = 0;
 let overlayClosing = false;
 let lastPetState = 'idle';
 let lastPetLabel = '';
+let lastPetProgress = null;
+let lastPetProp = '';
 let staleTimer = null;
 // 静默兜底：Agent 忘了收尾时，running/thinking 静默太久自动回 idle，避免宠物永远在“干活”
 const STALE_IDLE_MS = Number(process.env.AIPETS_STALE_MS) || 3 * 60 * 1000;
@@ -147,10 +149,23 @@ function handleTranscriptLine(line) {
   }
 }
 
-function setPetState(state, label) {
+function setPetState(state, label, extras = {}) {
   lastPetState = state;
   lastPetLabel = label || '';
-  sendOverlay({ type: 'state', state, label: lastPetLabel });
+  // 进度只在思考/执行时有效，收尾状态一律清掉，免得环停在半路
+  if (BUSY_STATES.has(state) && Number.isFinite(extras.progress)) {
+    lastPetProgress = Math.min(1, Math.max(0, Number(extras.progress)));
+  } else {
+    lastPetProgress = null;
+  }
+  lastPetProp = typeof extras.prop === 'string' ? extras.prop : lastPetProp;
+  sendOverlay({
+    type: 'state',
+    state,
+    label: lastPetLabel,
+    progress: lastPetProgress,
+    prop: lastPetProp
+  });
 }
 
 const nativeHostMode = process.argv.some((arg) => arg.startsWith('chrome-extension://'));
@@ -227,9 +242,11 @@ function getOverlayCommand() {
   return { command: deployed, args: [] };
 }
 
-function writeOverlayState(state, label) {
+function writeOverlayState(state, label, progress = null, prop = '') {
   const payload = { state, ts: Date.now() };
   if (label) payload.label = String(label).slice(0, 12);
+  if (Number.isFinite(progress)) payload.progress = Math.min(1, Math.max(0, progress));
+  if (prop) payload.prop = String(prop).slice(0, 12);
   const text = JSON.stringify(payload);
   const tmp = `${OVERLAY_STATE_FILE}.tmp`;
   try {
@@ -259,10 +276,13 @@ function normalizePetSize(value) {
   return Math.min(300, Math.max(100, Math.round(numeric / 5) * 5));
 }
 
+const PET_SKINS = new Set(['default', 'sakura', 'mint', 'sunset', 'knight']);
+
 function writeOverlayConfig(input = {}) {
   const payload = {
     petSize: normalizePetSize(input.petSize),
-    petMotion: ['quiet', 'normal', 'lively'].includes(input.petMotion) ? input.petMotion : 'normal'
+    petMotion: ['quiet', 'normal', 'lively'].includes(input.petMotion) ? input.petMotion : 'normal',
+    petSkin: PET_SKINS.has(input.petSkin) ? input.petSkin : 'default'
   };
   try {
     fs.mkdirSync(path.dirname(OVERLAY_CONFIG_FILE), { recursive: true });
@@ -273,8 +293,9 @@ function writeOverlayConfig(input = {}) {
   return payload;
 }
 
-function sendOverlay(message) {  if (message?.type === 'state' && typeof message.state === 'string') {
-    writeOverlayState(message.state, message.label);
+function sendOverlay(message) {
+  if (message?.type === 'state' && typeof message.state === 'string') {
+    writeOverlayState(message.state, message.label, message.progress, message.prop);
     armStaleWatchdog(message.state);
   }
   if (!overlayProcess?.stdin?.writable) return false;
@@ -316,7 +337,7 @@ async function startOverlay() {
 
   // 已有手动启动的悬浮窗（心跳新鲜）就直接复用，避免拉起第二个实例
   if (overlayIsAlive()) {
-    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
     log('检测到已运行的悬浮宠物，直接复用');
     return true;
   }
@@ -356,7 +377,7 @@ async function startOverlay() {
       return false;
     }
 
-    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
     log('悬浮宠物已启动');
     return true;
   } catch (error) {
@@ -453,7 +474,10 @@ async function handleNativeMessage(message) {
       if (typeof message.state === 'string' && message.state) {
         lastPetState = message.state;
         if (typeof message.label === 'string') lastPetLabel = message.label;
-        sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel });
+        if (Number.isFinite(message.progress)) lastPetProgress = Number(message.progress);
+        else if (!BUSY_STATES.has(lastPetState)) lastPetProgress = null;
+        if (typeof message.prop === 'string') lastPetProp = message.prop;
+        sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
       }
       break;
     case 'PET_CONFIG': {
@@ -580,7 +604,7 @@ async function handleRequest(request, response) {
 
   queueEvent(event);
   watchTranscript(input?.transcriptPath);
-  setPetState(event.state, event.label);
+  setPetState(event.state, event.label, { progress: event.progress, prop: event.prop });
   const delivered = sendToExtension({ type: 'TASK_EVENT', payload: event });
   sendJson(response, 200, {
     ok: true,

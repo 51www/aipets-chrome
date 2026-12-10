@@ -9,6 +9,18 @@
   --ink: #3d3029;
   --muted: #8b7a6f;
 
+  /* 光环（金）+ 熄灭态，主题可以整体换色 */
+  --halo-1: #fff6cf;
+  --halo-2: #ffd45e;
+  --halo-3: #eb9f1c;
+  --halo-off-1: #f6ecd8;
+  --halo-off-2: #e3d2b6;
+  --halo-off-3: #c8b294;
+
+  /* 小道具（任务类型）配色 */
+  --prop-card: #fffaf0;
+  --prop-ink: #7b5a44;
+
   --state-color: #e6c4a8;
   --state-ink: #9a7458;
   --state-soft: #fdf2e7;
@@ -25,11 +37,37 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
+/* 主题：只在 token 层换色，宠物结构不变；剑客是独立骨架，见 skin-knight.css */
+body[data-skin="sakura"] {
+  --fur-1: #ffe1ea;
+  --fur-2: #ffc2d3;
+  --fur-3: #f09bb4;
+  --cream: #fffafc;
+  --blush: #f78ba6;
+  --halo-1: #fff4f8;
+  --halo-2: #ffc6dc;
+  --halo-3: #ec93b6;
+  --halo-off-1: #f8ecf0;
+  --halo-off-2: #e8d2da;
+  --halo-off-3: #cdb2bb;
+  --prop-card: #fff8fa;
+  --prop-ink: #8a5a6a;
+}
+
 body[data-skin="mint"] {
   --fur-1: #e6f5d4;
   --fur-2: #c6e2ac;
   --fur-3: #a2cb84;
   --cream: #fbfff2;
+  --blush: #f2a0a8;
+  --halo-1: #f4ffe0;
+  --halo-2: #cfe98b;
+  --halo-3: #a6c95c;
+  --halo-off-1: #eef4e2;
+  --halo-off-2: #d6e0c4;
+  --halo-off-3: #b9c4a5;
+  --prop-card: #fbfff4;
+  --prop-ink: #5f6f45;
 }
 
 body[data-skin="sunset"] {
@@ -37,6 +75,15 @@ body[data-skin="sunset"] {
   --fur-2: #f9a98c;
   --fur-3: #ea8163;
   --cream: #fff4ed;
+  --blush: #f58a8a;
+  --halo-1: #fff0d8;
+  --halo-2: #ffb168;
+  --halo-3: #e87d3f;
+  --halo-off-1: #f7ead9;
+  --halo-off-2: #e2ccb6;
+  --halo-off-3: #c4ab93;
+  --prop-card: #fff6ef;
+  --prop-ink: #7d4f3c;
 }
 
 body[data-state="idle"] {
@@ -178,6 +225,29 @@ button {
   transition: filter 0.4s ease;
 }
 
+/* HUD 层叠在宠物上面，坐标和 rig 一致，所以两套皮肤都能共用 */
+/* HUD 分两层：地面层在宠物后面（进度环被身体挡住半圈），道具层在上面 */
+.rig-hud,
+.rig-ground {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rig-hud {
+  z-index: 4;
+}
+
+.rig-ground {
+  z-index: 0;
+}
+
+.rig-capy,
+.rig-knight {
+  position: relative;
+  z-index: 1;
+}
+
 /* ---------- 骨骼层：姿势用 transition，循环动作用 keyframes ---------- */
 
 .hop,
@@ -276,6 +346,16 @@ button {
 .fur-2 { stop-color: var(--fur-2); }
 .fur-3 { stop-color: var(--fur-3); }
 
+/* 主题化的渐变端点：光环与腮红 */
+.halo-1 { stop-color: var(--halo-1); }
+.halo-2 { stop-color: var(--halo-2); }
+.halo-3 { stop-color: var(--halo-3); }
+.halo-off-1 { stop-color: var(--halo-off-1); }
+.halo-off-2 { stop-color: var(--halo-off-2); }
+.halo-off-3 { stop-color: var(--halo-off-3); }
+.blush-1 { stop-color: var(--blush); stop-opacity: 0.8; }
+.blush-2 { stop-color: var(--blush); stop-opacity: 0; }
+
 .body,
 .head-shape,
 .arm .limb,
@@ -329,6 +409,129 @@ button {
   transform-box: fill-box;
   transform-origin: 50% 50%;
   transition: transform 0.5s var(--ease-soft), opacity 0.5s ease;
+}
+
+/* ---------- 进度环：脚下的地面弧线 ---------- */
+.ground-ring {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+body[data-prog="on"] .ground-ring,
+body[data-prog="indeterminate"] .ground-ring {
+  opacity: 1;
+}
+
+.ring-track {
+  fill: none;
+  stroke: rgba(122, 84, 58, 0.07);
+  stroke-width: 2.2;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--state-color);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  /* 椭圆路径从 3 点方向起步，顺时针往脚前方长 */
+  stroke-dasharray: var(--prog, 0) 100;
+  transition: stroke-dasharray 0.85s var(--ease-soft), stroke 0.45s ease;
+  filter: drop-shadow(0 1px 2px rgba(122, 84, 58, 0.16));
+}
+
+/* 没带进度时转一段固定弧线，表示"在动但不知道到哪里" */
+body[data-prog="indeterminate"] .ring-fill {
+  stroke-dasharray: 30 100;
+  animation: ring-sweep 1.7s linear infinite;
+}
+
+@keyframes ring-sweep {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -100; }
+}
+
+/* 成功瞬间把环填满再收掉 */
+body[data-prog="done"] .ground-ring {
+  opacity: 1;
+}
+
+body[data-prog="done"] .ring-fill {
+  stroke-dasharray: 100 100;
+}
+
+/* ---------- 任务类型道具：浮在头左侧的小图标 ---------- */
+.prop {
+  opacity: 0;
+  transition: opacity 0.32s ease;
+  pointer-events: none;
+}
+
+body[data-prop="code"] .prop-code,
+body[data-prop="write"] .prop-write,
+body[data-prop="search"] .prop-search,
+body[data-prop="chat"] .prop-chat {
+  opacity: 1;
+}
+
+.prop-body {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  animation: prop-float 4.4s ease-in-out infinite;
+}
+
+@keyframes prop-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-2.4px) rotate(2deg); }
+}
+
+.prop-card {
+  fill: var(--prop-card);
+  stroke: var(--prop-ink);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+
+.prop-stroke {
+  fill: none;
+  stroke: var(--prop-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.prop-slash {
+  stroke-width: 1.3;
+  opacity: 0.7;
+}
+
+.prop-pencil {
+  fill: #ffcf6b;
+  stroke: #d99a25;
+  stroke-width: 0.8;
+}
+
+.prop-tip {
+  fill: #4d3a33;
+}
+
+.prop-eraser {
+  fill: #f18d8d;
+}
+
+.prop-glass {
+  fill: rgba(255, 255, 255, 0.65);
+  stroke: var(--prop-ink);
+  stroke-width: 1.6;
+}
+
+.prop-handle {
+  stroke-width: 2;
+}
+
+.prop-dot {
+  fill: var(--prop-ink);
+  opacity: 0.65;
 }
 
 .shine {

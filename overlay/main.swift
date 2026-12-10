@@ -14,6 +14,7 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         let overlayConfig = readOverlayConfig()
         let startSize = petSizePercent(overlayConfig["petSize"])
         let startMotion = overlayConfig["petMotion"] as? String ?? "normal"
+        let startSkin = overlayConfig["petSkin"] as? String ?? "default"
         let scale = startSize / 100
         let width: CGFloat = 220 * scale
         let height: CGFloat = 236 * scale
@@ -57,7 +58,12 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         let htmlURL = FileManager.default.fileExists(atPath: sharedPage.path) ? sharedPage : legacyPage
 
         var components = URLComponents(url: htmlURL, resolvingAgainstBaseURL: false)
-        components?.query = "float=1&size=\(Int(startSize))&motion=\(startMotion)"
+        components?.queryItems = [
+            URLQueryItem(name: "float", value: "1"),
+            URLQueryItem(name: "size", value: String(Int(startSize))),
+            URLQueryItem(name: "motion", value: startMotion),
+            URLQueryItem(name: "skin", value: startSkin)
+        ]
         let loadURL = components?.url ?? htmlURL
         webView.loadFileURL(loadURL, allowingReadAccessTo: runtimeDir)
 
@@ -137,9 +143,9 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         FileHandle.standardInput.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if data.isEmpty {
-                DispatchQueue.main.async {
-                    NSApp.terminate(nil)
-                }
+                // 本机桥会随扩展休眠而退出，但悬浮宠物要继续显示。
+                // stdin 关闭只代表桥不在了，不代表用户关掉了宠物。
+                handle.readabilityHandler = nil
                 return
             }
 

@@ -30,6 +30,24 @@ let staleTimer = null;
 const STALE_IDLE_MS = Number(process.env.AIPETS_STALE_MS) || 3 * 60 * 1000;
 const BUSY_STATES = new Set(['thinking', 'running']);
 
+// 客户端可能用 "Pet config" / "pet-config" 之类写法，统一归一化到内部协议
+const NATIVE_TYPE_ALIASES = new Map([
+  ['hello', 'HELLO'],
+  ['ping', 'PING'],
+  ['getconfig', 'GET_CONFIG'],
+  ['setconfig', 'SET_CONFIG'],
+  ['openpet', 'OPEN_PET'],
+  ['closepet', 'CLOSE_PET'],
+  ['petstate', 'PET_STATE'],
+  ['petconfig', 'PET_CONFIG'],
+  ['stop', 'STOP']
+]);
+
+function normalizeNativeType(type) {
+  const key = String(type || '').trim().toLowerCase().replace(/[\s._-]+/g, '');
+  return NATIVE_TYPE_ALIASES.get(key) || type;
+}
+
 function armStaleWatchdog(state) {
   if (staleTimer) {
     clearTimeout(staleTimer);
@@ -278,12 +296,24 @@ function normalizePetSize(value) {
 
 const PET_SKINS = new Set(['default', 'sakura', 'mint', 'sunset', 'knight']);
 
-function writeOverlayConfig(input = {}) {
-  const payload = {
+function normalizeOverlayConfig(input = {}) {
+  return {
     petSize: normalizePetSize(input.petSize),
     petMotion: ['quiet', 'normal', 'lively'].includes(input.petMotion) ? input.petMotion : 'normal',
     petSkin: PET_SKINS.has(input.petSkin) ? input.petSkin : 'default'
   };
+}
+
+function readOverlayConfig() {
+  try {
+    return normalizeOverlayConfig(JSON.parse(fs.readFileSync(OVERLAY_CONFIG_FILE, 'utf8')));
+  } catch {
+    return normalizeOverlayConfig({});
+  }
+}
+
+function writeOverlayConfig(input = {}) {
+  const payload = normalizeOverlayConfig(input);
   try {
     fs.mkdirSync(path.dirname(OVERLAY_CONFIG_FILE), { recursive: true });
     fs.writeFileSync(OVERLAY_CONFIG_FILE, JSON.stringify(payload), 'utf8');
@@ -351,14 +381,16 @@ async function startOverlay() {
   try {
     overlayClosing = false;
     overlayStartedAt = Date.now();
-    // 独立进程：本机桥随扩展 service worker 休眠而重启，宠物不应该被一起带走
+    // 独立进程：本机桥随扩展 service worker 休眠而重启，宠物不应该被一起带走。
+    // 保留 stdin 管道给状态/配置/拖拽消息；Swift 侧遇到 EOF 只会停止读 stdin，不再退出。
     const child = spawn(command, args, {
-      stdio: 'ignore',
+      stdio: ['pipe', 'ignore', 'inherit'],
       detached: true,
       env: { ...process.env }
     });
     child.unref();
     overlayProcess = child;
+    child.stdin.on('error', () => {});
     child.on('error', (error) => {
       log(`悬浮宠物启动失败：${error.message}`);
       if (overlayProcess === child) overlayProcess = null;
@@ -377,6 +409,8 @@ async function startOverlay() {
       return false;
     }
 
+    // 启动后补一次外观配置：URL 参数可能没带上最新皮肤，stdin 这条链路最可靠
+    sendOverlay({ type: 'config', config: readOverlayConfig() });
     sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
     log('悬浮宠物已启动');
     return true;
@@ -420,7 +454,7 @@ function stopOverlay() {
 async function handleNativeMessage(message) {
   if (!message || typeof message !== 'object') return;
 
-  switch (message.type) {
+  switch (normalizeNativeType(message.type)) {
     case 'HELLO':
       connected = true;
       sendToExtension(configMessage());
@@ -481,7 +515,7 @@ async function handleNativeMessage(message) {
       }
       break;
     case 'PET_CONFIG': {
-      const next = writeOverlayConfig(message.config || {});
+      const next = writeOverlayConfig(message.config || message);
       sendOverlay({ type: 'config', config: next });
       break;
     }

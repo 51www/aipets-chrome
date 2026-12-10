@@ -129,7 +129,8 @@ body[data-pose="draw"] .rig-knight .ka-pose[data-pose="draw"],
 body[data-pose="sheath"] .rig-knight .ka-pose[data-pose="sheath"],
 body[data-pose="stretch"] .rig-knight .ka-pose[data-pose="stretch"],
 body[data-pose="sit"] .rig-knight .ka-pose[data-pose="sit"],
-body[data-pose="crouch"] .rig-knight .ka-pose[data-pose="crouch"] {
+body[data-pose="crouch"] .rig-knight .ka-pose[data-pose="crouch"],
+body[data-pose="lookback"] .rig-knight .ka-pose[data-pose="lookback"] {
   opacity: 1;
 }
 

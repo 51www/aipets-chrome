@@ -507,6 +507,7 @@ let poseHold = null;          // { name, until }：临时姿态，优先于状�
 let stretchAt = 0;            // 下一次伸懒腰的时间点
 let prevPoseState = null;     // 上一次的状态，用来判断"刚从待机起手"
 let sitAt = 0;                // 下一次夜里坐下歇口气的时间点
+let lookbackAt = 0;             // 下一次回头看一眼的时间点
 let idleVarTimer = null;
 
 function holdPose(name, ms) {
@@ -522,6 +523,11 @@ function idleVariant() {
   if (timeSlotName === 'night' && now >= sitAt) {
     sitAt = now + limit * 0.25 + Math.random() * limit * 0.2;
     holdPose('sit', 9000);
+  }
+  // 守候时偶尔回头看一眼别处，再转回来——比一直在正面待机有活气
+  if (now >= lookbackAt) {
+    lookbackAt = now + 20000 + Math.random() * 16000;
+    holdPose('lookback', 1200);
   }
   if (!stretchAt) stretchAt = now + limit * 0.18 + Math.random() * limit * 0.1;
   if (now >= stretchAt) {
@@ -551,7 +557,7 @@ function applyPose() {
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
-  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit' || pose === 'crouch')) pose = 'doze';
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }

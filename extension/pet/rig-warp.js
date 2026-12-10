@@ -15,7 +15,7 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   const PARAM = {
@@ -35,7 +35,9 @@
     // 席地而坐：动作收得很小，只有呼吸和一点点歪头
     sit: { amp: 0.7, speed: 0.6, breath: 1.35 },
     // 蹲着缓一缓：整个人缩成一团，呼吸浅、几乎不动，只有极小的起伏
-    crouch: { amp: 0.42, speed: 0.5, breath: 0.75 }
+    crouch: { amp: 0.42, speed: 0.5, breath: 0.75 },
+    // 回头看一眼：头已经转过去了，身体别跟着晃，几乎只剩呼吸
+    lookback: { amp: 0.5, speed: 0.85, breath: 0.9 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -55,7 +57,9 @@
   const EYE_POSE = {
     sit: { x1: 0.402, x2: 0.462, top: 0.109, rx: 0.019, ry: 0.0115 },
     // 蹲姿低头看斜下方，眼睛整体更低更靠中间，且被额发压掉一部分
-    crouch: { x1: 0.388, x2: 0.434, top: 0.116, rx: 0.017, ry: 0.010 }
+    crouch: { x1: 0.388, x2: 0.434, top: 0.116, rx: 0.017, ry: 0.010 },
+    // 回头：四分之三侧脸，两只眼挤到脸的一侧，眼窝更窄
+    lookback: { x1: 0.487, x2: 0.519, top: 0.078, rx: 0.013, ry: 0.0085 }
   };
   const BLINK_MS = 190;
 

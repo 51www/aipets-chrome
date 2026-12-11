@@ -87,6 +87,7 @@
     uniform float uWaist;
     uniform float uNeck;
     uniform vec3 uEv;      // 偶发小事件：x 额外倾身 / y 额外点头 / z 额外交丝
+    uniform float uFat;    // 疲劳喘息：0 = 正常，1 = 停步大喘气
     uniform float uBlink;  // 0 = 睁眼，1 = 闭眼
     uniform vec3 uEye;     // x 左眼中心 / y 右眼中心 / z 眼睛所在的 v
     uniform vec2 uEyeR;    // 眼窝椭圆半径
@@ -104,7 +105,8 @@
       // ---- 1. 腰部支点：上半身像活人一样前后微倾，腿脚完全不动 ----
       // 权重在颈部就吃满，头颈以上跟着上半身整体刚性转动，不再被拉出剪切
       float wb = smoothstep(0.44, 0.76, h);
-      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb + uEv.x * wb;
+      // 喘气时整个人站住不动了，重心晃动的幅度要压下去，否则一边大喘一边还在晃很假
+      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb * (1.0 - 0.6 * uFat) + uEv.x * wb;
       vec2 q = uv - vec2(uCx, uWaist);
       float sb = sin(bend);
       float cb = cos(bend);
@@ -134,7 +136,21 @@
       // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍，整颗头一起沉 ----
       uv.y += sin(uT * 1.35 - 0.8) * 0.005 * uBreath * smoothstep(0.66, 0.76, h) * uHead;
 
-      // ---- 6. 眨眼放到取色之后做（见下方 uBlink 处理）----
+      // ---- 6. 疲劳喘息：上半身前俯、肩沉，胸腹换成快呼吸，头跟着一沉一沉 ----
+      // 一个周期里 3 次急促呼吸，读起来是"跑累了站住喘两口"，不是慢呼吸
+      if (uFat > 0.001) {
+        float pant = sin(uT * 3.4);
+        // 上身前俯（腰以下不动，脚还踩在原地）
+        uv.y -= 0.026 * uFat * smoothstep(0.42, 0.78, h);
+        // 肩头往下垮一点
+        uv.y -= 0.012 * uFat * smoothstep(0.56, 0.74, h);
+        // 横膈膜的急促起伏，幅度比平时呼吸大
+        uv.y += pant * 0.026 * uFat * belly;
+        // 头随喘气下沉、回抬，比胸腔晚半拍
+        uv.y += sin(uT * 3.4 - 0.55) * 0.017 * uFat * smoothstep(0.64, 0.78, h) * uHead;
+      }
+
+      // ---- 7. 眨眼放到取色之后做（见下方 uBlink 处理）----
 
       vec4 a = texture2D(uTexA, uv);
       vec4 b = texture2D(uTexB, uv);
@@ -182,6 +198,8 @@
   let motion = MOTION.quiet;
   let t0 = 0;
   let running = false;
+  let fat = 0;        // 当前喘息强度（每帧向 fatTarget 缓动，避免"啪"地切换）
+  let fatTarget = 0;
 
   function compile(type, src) {
     const sh = gl.createShader(type);
@@ -244,6 +262,7 @@
       waist: gl.getUniformLocation(prog, 'uWaist'),
       neck: gl.getUniformLocation(prog, 'uNeck'),
       ev: gl.getUniformLocation(prog, 'uEv'),
+      fat: gl.getUniformLocation(prog, 'uFat'),
       blink: gl.getUniformLocation(prog, 'uBlink'),
       eye: gl.getUniformLocation(prog, 'uEye'),
       eyeR: gl.getUniformLocation(prog, 'uEyeR')
@@ -345,6 +364,10 @@
     gl.uniform1f(uni.head, head);
     updateEvent(now);
     gl.uniform3f(uni.ev, evNow[0] * amp * motion, evNow[1] * amp * motion, evNow[2] * amp * motion);
+    // 喘息强度做指数缓动：进 0.35s、退 0.5s 左右，看不出开关
+    fat += (fatTarget - fat) * (fatTarget > fat ? 0.09 : 0.06);
+    if (Math.abs(fatTarget - fat) < 0.004) fat = fatTarget;
+    gl.uniform1f(uni.fat, fat);
     updateBlink(now);
     gl.uniform1f(uni.blink, blinkVal);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -594,6 +617,63 @@
   const toUserX = (fx) => 100 + (fx - CX) * KX;
   const toUserY = (fy) => fy * 200;
 
+  /* 汗珠要贴在"太阳穴"上，而头框的右边界其实被马尾占了，直接用会飘到头发里。
+     所以在头部区域里扫一遍肤色像素：取最右一列肤色和肤色行的中位数，
+     就是脸的右缘（＝太阳穴）位置。每个姿态扫一次，结果缓存。 */
+  /* 汗珠要贴在太阳穴/脸颊上。头框右边界被马尾占着，直接换算会飘进头发里；
+     自动扫肤色在跑姿（整个人前倾、头发压着脸）时又容易扫到脖子和胸口。
+     跑姿是唯一需要出汗的姿态，索性按画布比例写死一个点：
+     脸颊右缘 ≈ (0.20, 0.19)，往外挪一点点就是太阳穴下方。 */
+  const SWEAT_FIX = {
+    run: { x: 0.205, y: 0.181 }
+  };
+
+  const faceBox = {};
+
+  function measureFace(pose) {
+    if (faceBox[pose] !== undefined) return faceBox[pose];
+    const img = imgs[pose];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const s = 0.25;
+    const w = Math.round(W * s);
+    const h = Math.round(H * s);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    const yLo = Math.round(h * 0.07);
+    const yEnd = Math.round(h * 0.21);
+    let right = -1;
+    let rightY = 0;
+    let count = 0;
+    for (let y = yLo; y < yEnd; y++) {
+      for (let x = w - 1; x >= 0; x--) {
+        const i = (y * w + x) * 4;
+        if (data[i + 3] < 200) continue;
+        const r = data[i];
+        const gg = data[i + 1];
+        const b = data[i + 2];
+        // 皮肤：暖白偏黄，明显比蓝通道亮，且不是纯白高光
+        if (r > 205 && gg > 160 && b > 140 && r - b > 28 && r - gg < 70) {
+          if (x > right) {
+            right = x;
+            rightY = y;
+          }
+          count++;
+          break;
+        }
+      }
+    }
+    if (right < 0 || !count) {
+      faceBox[pose] = null;
+      return null;
+    }
+    faceBox[pose] = { x: right / w, y: rightY / h, n: count };
+    return faceBox[pose];
+  }
+
   function updatePropAnchor(pose) {
     const box = measureBox(pose);
     if (!box) return;
@@ -601,6 +681,23 @@
     const py = toUserY(box.top) + 2;
     document.body.style.setProperty('--prop-x', `${px.toFixed(1)}px`);
     document.body.style.setProperty('--prop-y', `${py.toFixed(1)}px`);
+    // 汗珠从太阳穴往下淌：跑姿用写死的点，其余姿态退回头框右缘
+    const fix = SWEAT_FIX[pose];
+    const face = fix ? null : measureFace(pose);
+    let sx;
+    let sy;
+    if (fix) {
+      sx = 50 + (fix.x - CX) * (W / H) * 100;
+      sy = fix.y * 100;
+    } else if (face) {
+      sx = 50 + (face.x - CX) * (W / H) * 100 + 0.6;
+      sy = face.y * 100 + 3.4;
+    } else {
+      sx = 50 + (box.right - CX) * (W / H) * 100 - 1;
+      sy = box.top * 100 + 3.2;
+    }
+    document.body.style.setProperty('--sweat-x', `${sx.toFixed(1)}%`);
+    document.body.style.setProperty('--sweat-y', `${sy.toFixed(1)}%`);
   }
 
   window.KnightWarp = {
@@ -608,9 +705,14 @@
     setMotion,
     blink,
     debug: () => headTop,
-    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName, blink: +blinkVal.toFixed(2) }),
+    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName, fat: +fat.toFixed(2), blink: +blinkVal.toFixed(2) }),
     // 自测用：0 睁眼 / 1 闭眼
     setBlink(v) { blinkHold = v; },
+    // 疲劳喘息：1 = 站住大喘气（快呼吸 + 上身下沉 + 重心停摆），0 = 恢复跑动
+    setFatigue(v) {
+      fatTarget = Math.max(0, Math.min(1, Number(v) || 0));
+      return fatTarget;
+    },
     // 自测/演示用：立刻触发一次小事件
     event(name) {
       if (!EVENTS[name]) return false;

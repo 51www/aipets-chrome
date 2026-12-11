@@ -90,6 +90,60 @@ body[data-skin="knight"] .pet-header {
   50% { opacity: 0.95; transform: translateX(-50%) translateY(-3%) rotate(-6deg); }
 }
 
+/* ---------- 汗珠：工作久了站住喘气的那几秒 ---------- */
+
+.rig-knight .k-sweat {
+  position: absolute;
+  left: var(--sweat-x, 56%);
+  top: var(--sweat-y, 20%);
+  width: calc(var(--pet-size) * 0.05);
+  height: calc(var(--pet-size) * 0.09);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  /* 立绘 canvas 是后面的兄弟节点，汗珠得抬到它上面才看得见 */
+  z-index: 3;
+}
+
+.rig-knight .k-sweat i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--pet-size) * 0.009);
+  height: calc(var(--pet-size) * 0.014);
+  border-radius: 50% 50% 50% 50% / 70% 70% 36% 36%;
+  background: linear-gradient(180deg, rgb(240 250 255 / 0.92), rgb(186 222 248 / 0.78));
+  box-shadow: 0 0 0.015em rgb(255 255 255 / 0.8), 0 0 calc(var(--pet-size) * 0.01) rgb(120 190 240 / 0.35);
+  opacity: 0;
+  transform-origin: 50% 0%;
+}
+
+.rig-knight .k-sweat i:nth-child(2) {
+  left: calc(var(--pet-size) * -0.012);
+  width: calc(var(--pet-size) * 0.007);
+  height: calc(var(--pet-size) * 0.01);
+}
+
+body[data-fatigue="1"] .rig-knight .k-sweat {
+  opacity: 1;
+}
+
+body[data-fatigue="1"] .rig-knight .k-sweat i {
+  animation: ka-sweat-run 1.9s cubic-bezier(0.42, 0, 0.7, 0.6) infinite;
+}
+
+body[data-fatigue="1"] .rig-knight .k-sweat i:nth-child(2) {
+  animation-delay: 0.85s;
+}
+
+/* 顺着脸颊往下淌一小段就化掉，不要甩到嘴上、也别滚到衣领上 */
+@keyframes ka-sweat-run {
+  0% { opacity: 0; transform: translate(0, calc(var(--pet-size) * -0.003)) scale(0.4); }
+  20% { opacity: 0.9; transform: translate(0, 0) scale(1); }
+  64% { opacity: 0.8; transform: translate(calc(var(--pet-size) * -0.003), calc(var(--pet-size) * 0.008)) scale(0.9); }
+  100% { opacity: 0; transform: translate(calc(var(--pet-size) * -0.006), calc(var(--pet-size) * 0.014)) scale(0.66); }
+}
+
 /* ---------- 立绘层 ---------- */
 
 .rig-knight .ka-stage {
@@ -173,11 +227,19 @@ body:not([data-warp]) .rig-knight .ka-stage {
   50% { transform: translateY(-0.7%) rotate(0.6deg); }
 }
 
+/* 奔跑幅度系数：把幅度做成可过渡的数值变量，
+   喘气时只把系数压下去，动画相位不跳，不会突然弹一下 */
+@property --k-run {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 @keyframes ka-run {
-  0% { transform: translateY(0) rotate(-1.4deg); }
-  35% { transform: translateY(-3.4%) rotate(0.4deg); }
-  70% { transform: translateY(-0.6%) rotate(-0.8deg); }
-  100% { transform: translateY(0) rotate(-1.4deg); }
+  0% { transform: translateY(0) rotate(calc(-1.4deg * var(--k-run, 1))); }
+  35% { transform: translateY(calc(-3.4% * var(--k-run, 1))) rotate(calc(0.4deg * var(--k-run, 1))); }
+  70% { transform: translateY(calc(-0.6% * var(--k-run, 1))) rotate(calc(-0.8deg * var(--k-run, 1))); }
+  100% { transform: translateY(0) rotate(calc(-1.4deg * var(--k-run, 1))); }
 }
 
 @keyframes ka-cheer {
@@ -214,11 +276,23 @@ body[data-skin="knight"][data-state="thinking"] .ka-stage {
 
 body[data-skin="knight"][data-state="running"] .ka-stage {
   animation: ka-run 0.62s linear infinite;
+  --k-run: 1;
+  transition: --k-run 0.55s ease, transform 0.18s ease-out;
 }
 
 body[data-skin="knight"][data-state="running"] .k-shadow {
   opacity: 0.7;
   transform: translateX(-50%) scaleX(1.06);
+}
+
+/* 跑久了停下来喘：脚步幅度收到三成（相位不跳），剩下的急促起伏交给 rig-warp 的快呼吸 */
+body[data-skin="knight"][data-state="running"][data-fatigue="1"] .ka-stage {
+  --k-run: 0.3;
+}
+
+body[data-skin="knight"][data-state="running"][data-fatigue="1"] .k-shadow {
+  opacity: 0.5;
+  transform: translateX(-50%) scaleX(0.94);
 }
 
 /* ---------- 状态：waiting ---------- */

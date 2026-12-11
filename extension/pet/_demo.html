@@ -129,6 +129,11 @@
           <button data-pat="right">摸右脸</button>
           <button data-pat="combo">连摸三下</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnFatigue">喘口气</button>
+          <button id="btnFatigueLong">喘久一点</button>
+        </div>
+        <p class="note">「喘口气」是工作状态里每 55~95 秒自动插一次的中间动作：站住、上身往下沉、急促呼吸三下、太阳穴冒汗珠，4 秒后接回跑动。这两个按钮只是手动触发一次，方便看细节。</p>
         <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
         <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
       </div>
@@ -304,6 +309,14 @@
     });
 
     document.querySelector('#btnBlink').addEventListener('click', () => post({ blink: true }));
+    document.querySelector('#btnFatigue').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 4200 });
+    });
+    document.querySelector('#btnFatigueLong').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 9000 });
+    });
     document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
     document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));
 

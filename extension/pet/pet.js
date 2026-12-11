@@ -531,6 +531,45 @@ function holdPose(name, ms) {
   poseHold = { name, until: Date.now() + ms };
 }
 
+/* ---------- 工作久了停下来喘口气 ----------
+   真实场景里一次任务会跑十几分钟，一直匀速前冲像个跑步机贴纸。
+   所以进入工作态后隔一段时间插一段 4 秒左右的"站住大喘气"：
+   rig-warp 把重心晃动压掉、换成 3 次急促呼吸，同时冒出两颗汗珠，
+   结束再慢慢接回跑动。中途状态变了就立刻收。 */
+const FATIGUE_FIRST = [20000, 40000];  // 进入工作后第一次
+const FATIGUE_NEXT = [55000, 95000];   // 之后每次的间隔
+let fatigueAt = 0;
+let fatigueBusy = false;
+let fatigueTimer = null;
+let fatigueTick = null;
+
+function scheduleFatigue([lo, hi]) {
+  fatigueAt = Date.now() + lo + Math.random() * (hi - lo);
+}
+
+function endFatigue() {
+  clearTimeout(fatigueTimer);
+  fatigueTimer = null;
+  fatigueBusy = false;
+  delete root.dataset.fatigue;
+  if (window.KnightWarp) window.KnightWarp.setFatigue(0);
+}
+
+// ms 可传，自测时想看清楚就拉长一点；force 供 demo 在任意状态直接摆出来
+function playFatigue(ms = 4200, force = false) {
+  if (fatigueBusy || document.hidden || dozing) return false;
+  if (!force && state !== 'running') return false;
+  fatigueBusy = true;
+  root.dataset.fatigue = '1';
+  if (window.KnightWarp) window.KnightWarp.setFatigue(1);
+  clearTimeout(fatigueTimer);
+  fatigueTimer = setTimeout(() => {
+    endFatigue();
+    scheduleFatigue(FATIGUE_NEXT);
+  }, ms);
+  return true;
+}
+
 function idleVariant() {
   if (state !== 'idle' || dozing || document.hidden) return 'idle';
   const now = Date.now();
@@ -558,6 +597,9 @@ function applyPose() {
   if (prevPoseState === 'error' && (state === 'idle' || state === 'waiting') && !dozing) {
     holdPose('crouch', 6000);
   }
+  // 进出工作态：排上 / 收掉喘息
+  if (state === 'running' && prevPoseState !== 'running') scheduleFatigue(FATIGUE_FIRST);
+  if (state !== 'running' && fatigueBusy) endFatigue();
   prevPoseState = state;
 
   let pose = 'idle';
@@ -1042,6 +1084,13 @@ function startBehaviors() {
     if (state === 'idle' && !document.hidden) applyPose();
   }, 1200);
 
+  // 工作喘息同理：只在工作态里跑，一秒看一眼到点没有
+  clearInterval(fatigueTick);
+  fatigueTick = setInterval(() => {
+    if (state !== 'running' || document.hidden || dozing) return;
+    if (!fatigueBusy && fatigueAt && Date.now() >= fatigueAt) playFatigue();
+  }, 1000);
+
   document.addEventListener('mousemove', (event) => {
     setLook(event.clientX, event.clientY);
   }, { passive: true });
@@ -1183,9 +1232,8 @@ window.setPetConfig = (config = {}) => {
   if (config.motion) applyMotion(config.motion);
   if (config.skin) root.dataset.skin = config.skin;
 };
-window.setPetSkin = (skin) => {
-  if (skin) root.dataset.skin = skin;
-};
+// 自测/演示：立刻来一次"停下来喘口气"，默认 4.2 秒
+window.petFatigue = (ms = 4200) => playFatigue(Number(ms) || 4200, true);
 window.setPetDozing = (on) => {
   if (on) {
     if (state === 'idle') doze();
@@ -1256,6 +1304,11 @@ window.addEventListener('message', (event) => {
 
   if (data.blink) {
     blinkOnce();
+  }
+
+  // 工作喘息：demo 里点一下就能看，不必等两分钟
+  if (data.fatigue) {
+    playFatigue(Number(data.fatigueMs) || 4200, true);
   }
 
   if (data.pat) {

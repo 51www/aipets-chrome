@@ -169,6 +169,31 @@
       </div>
 
       <div class="group">
+        <h2>剑客姿态</h2>
+        <div id="poses">
+          <div class="row">
+            <button data-pose="auto" class="on">自动</button>
+            <button data-pose="idle">待机</button>
+            <button data-pose="think">思考</button>
+            <button data-pose="run">工作</button>
+            <button data-pose="win">成功</button>
+            <button data-pose="sad">失败</button>
+            <button data-pose="wave">等待</button>
+            <button data-pose="doze">打盹</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button data-pose="draw">出刀</button>
+            <button data-pose="sheath">守候</button>
+            <button data-pose="stretch">伸懒腰</button>
+            <button data-pose="sit">席地坐</button>
+            <button data-pose="crouch">蹲着缓</button>
+            <button data-pose="lookback">回头看</button>
+          </div>
+        </div>
+        <p class="note">先把皮肤切到「剑客」再看。下面六个是状态机自己挑时机插的补充姿态：出刀是待机→工作的 1.2 秒前摇，蹲着缓是失败→待机的 6 秒余韵，席地坐只在夜里待机出现，回头看是守候中每 20~36 秒一次。点「自动」交还给状态机。</p>
+      </div>
+
+      <div class="group">
         <h2>进度环与道具</h2>
         <div class="row" id="progress">
           <button data-progress="0">0%</button>
@@ -220,6 +245,15 @@
     bindGroup('#motions', 'motion', 'motion');
     bindGroup('#skins', 'skin', 'skin');
     bindGroup('#moods', 'mood', 'mood');
+
+    /* 剑客姿态：钉住某一张立绘看细节，选「自动」交还状态机 */
+    document.querySelectorAll('#poses [data-pose]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#poses button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ pose: button.dataset.pose });
+      });
+    });
 
     /* 进度环：先切到「工作中」，再推进度 */
     document.querySelectorAll('#progress [data-progress]').forEach((button) => {

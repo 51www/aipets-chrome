@@ -1145,8 +1145,13 @@ if (nativeShell) {
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
-// 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘
+// 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘；传 'auto' 交还状态机
 window.setPetPose = (pose, ms = 6000) => {
+  if (pose === 'auto') {
+    poseHold = null;
+    applyPose();
+    return root.dataset.pose;
+  }
   holdPose(pose, ms);
   applyPose();
   return root.dataset.pose;
@@ -1243,6 +1248,17 @@ window.addEventListener('message', (event) => {
     root.dataset.combo = String(data.combo);
     if (Number(data.combo) >= 3 && data.state === 'success') {
       fx.setMode('confetti');
+    }
+  }
+
+  // 姿态钉住：demo 页里逐个看剑客的 13 张立绘，不用等真实时机
+  if (data.pose) {
+    if (data.pose === 'auto') {
+      poseHold = null;
+      applyPose();
+    } else {
+      holdState = true;
+      window.setPetPose(data.pose, data.poseMs || 60000);
     }
   }
 });

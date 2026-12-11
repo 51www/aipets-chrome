@@ -131,9 +131,10 @@
         </div>
         <div class="row" style="margin-top:8px">
           <button id="btnFatigue">喘口气</button>
+          <button id="btnWipe">擦把汗</button>
           <button id="btnFatigueLong">喘久一点</button>
         </div>
-        <p class="note">「喘口气」是工作状态里每 55~95 秒自动插一次的中间动作：站住、上身往下沉、急促呼吸三下、太阳穴冒汗珠，4 秒后接回跑动。这两个按钮只是手动触发一次，方便看细节。</p>
+        <p class="note">「喘口气」是工作状态里每 55~95 秒自动插一次的中间动作：先是弯腰撑膝大口喘气，下一次换成抬手擦汗，两张立绘轮着来，每段 4 秒左右，结束交叉淡回跑动。这几个按钮只是手动触发一次，方便看细节。</p>
         <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
         <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
       </div>
@@ -311,11 +312,15 @@
     document.querySelector('#btnBlink').addEventListener('click', () => post({ blink: true }));
     document.querySelector('#btnFatigue').addEventListener('click', () => {
       post({ state: 'running' });
-      post({ fatigue: true, fatigueMs: 4200 });
+      post({ fatigue: true, fatigueMs: 4200, fatiguePose: 'pant' });
+    });
+    document.querySelector('#btnWipe').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 4200, fatiguePose: 'wipe' });
     });
     document.querySelector('#btnFatigueLong').addEventListener('click', () => {
       post({ state: 'running' });
-      post({ fatigue: true, fatigueMs: 9000 });
+      post({ fatigue: true, fatigueMs: 9000, fatiguePose: 'pant' });
     });
     document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
     document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));

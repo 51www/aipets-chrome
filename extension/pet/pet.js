@@ -533,11 +533,14 @@ function holdPose(name, ms) {
 
 /* ---------- 工作久了停下来喘口气 ----------
    真实场景里一次任务会跑十几分钟，一直匀速前冲像个跑步机贴纸。
-   所以进入工作态后隔一段时间插一段 4 秒左右的"站住大喘气"：
-   rig-warp 把重心晃动压掉、换成 3 次急促呼吸，同时冒出两颗汗珠，
-   结束再慢慢接回跑动。中途状态变了就立刻收。 */
+   所以进入工作态后隔一段时间插一段 4 秒左右的停顿，两种换着来：
+   弯腰撑膝喘气 / 抬手擦汗——都是单独的立绘帧，切换走交叉淡入，
+   形变只负责急促呼吸和汗珠，结束再淡回跑的姿势。中途状态变了就立刻收。 */
 const FATIGUE_FIRST = [20000, 40000];  // 进入工作后第一次
 const FATIGUE_NEXT = [55000, 95000];   // 之后每次的间隔
+const FATIGUE_POSES = ['pant', 'wipe']; // 交替出现，别老是一个动作
+let fatigueFlip = 0;
+let fatiguePose = null;
 let fatigueAt = 0;
 let fatigueBusy = false;
 let fatigueTimer = null;
@@ -552,16 +555,29 @@ function endFatigue() {
   fatigueTimer = null;
   fatigueBusy = false;
   delete root.dataset.fatigue;
+  // 让姿态从"喘气/擦汗"淡回当前状态该有的样子
+  if (fatiguePose) {
+    if (poseHold && poseHold.name === fatiguePose) poseHold = null;
+    fatiguePose = null;
+    applyPose();
+  }
   if (window.KnightWarp) window.KnightWarp.setFatigue(0);
 }
 
 // ms 可传，自测时想看清楚就拉长一点；force 供 demo 在任意状态直接摆出来
-function playFatigue(ms = 4200, force = false) {
+// pose 指定这一轮用哪张（'pant' / 'wipe'），默认两张轮着来
+function playFatigue(ms = 4200, force = false, pose) {
   if (fatigueBusy || document.hidden || dozing) return false;
   if (!force && state !== 'running') return false;
   fatigueBusy = true;
+  fatiguePose = pose === 'pant' || pose === 'wipe' ? pose : FATIGUE_POSES[fatigueFlip++ % 2];
+
   root.dataset.fatigue = '1';
-  if (window.KnightWarp) window.KnightWarp.setFatigue(1);
+  holdPose(fatiguePose, ms);
+  applyPose();
+  // 立绘已经弯下腰了，形变这边只补一点急促的胸腹起伏，别叠成两层弯腰
+  if (window.KnightWarp) window.KnightWarp.setFatigue(0.3);
+
   clearTimeout(fatigueTimer);
   fatigueTimer = setTimeout(() => {
     endFatigue();
@@ -1233,7 +1249,7 @@ window.setPetConfig = (config = {}) => {
   if (config.skin) root.dataset.skin = config.skin;
 };
 // 自测/演示：立刻来一次"停下来喘口气"，默认 4.2 秒
-window.petFatigue = (ms = 4200) => playFatigue(Number(ms) || 4200, true);
+window.petFatigue = (ms = 4200, pose) => playFatigue(Number(ms) || 4200, true, pose);
 window.setPetDozing = (on) => {
   if (on) {
     if (state === 'idle') doze();
@@ -1308,7 +1324,7 @@ window.addEventListener('message', (event) => {
 
   // 工作喘息：demo 里点一下就能看，不必等两分钟
   if (data.fatigue) {
-    playFatigue(Number(data.fatigueMs) || 4200, true);
+    playFatigue(Number(data.fatigueMs) || 4200, true, data.fatiguePose);
   }
 
   if (data.pat) {

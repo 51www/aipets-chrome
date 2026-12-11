@@ -15,7 +15,11 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe'];
+
+  // 这两张是"跑累了停下来"的专用立绘：画面本身已经弯腰/抬手，
+  // 再叠形变的前俯就会歪，而且眼睛在低头的脸上，眨眼会把脸抹花，所以关掉眨眼。
+  const NO_BLINK = new Set(['pant', 'wipe']);
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   // head：头部衰减（1 = 全幅）。头离腰支点最远，幅度一大整颗头会横着滑，
@@ -38,7 +42,11 @@
     // 蹲着缓一缓：整个人缩成一团，呼吸浅、几乎不动，只有极小的起伏
     crouch: { amp: 0.42, speed: 0.5, breath: 0.75, head: 0.9 },
     // 回头看一眼：头已经转过去了，身体别跟着晃，几乎只剩呼吸
-    lookback: { amp: 0.5, speed: 0.85, breath: 0.9, head: 0.55 }
+    lookback: { amp: 0.5, speed: 0.85, breath: 0.9, head: 0.55 },
+    // 弯腰喘气：画里已经俯身了，形变只留急促的胸腹起伏，几乎不晃
+    pant: { amp: 0.34, speed: 0.5, breath: 1.9, head: 0.85 },
+    // 抬手擦汗：站得直一点，呼吸稍微收着
+    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -369,7 +377,8 @@
     if (Math.abs(fatTarget - fat) < 0.004) fat = fatTarget;
     gl.uniform1f(uni.fat, fat);
     updateBlink(now);
-    gl.uniform1f(uni.blink, blinkVal);
+    // 低头/抬手的立绘上眼窝坐标会偏，宁可这几帧不眨，也不要在脸上抹一块
+    gl.uniform1f(uni.blink, NO_BLINK.has(curPose) ? 0 : blinkVal);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
@@ -397,7 +406,44 @@
     if (t == null) return;
     // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
     halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
+    // 头本身偏离中轴的姿态（比如弯腰喘气），光环要跟着横移，否则会飘在空处
+    const hx = measureHeadCx(pose);
+    if (hx != null) halo.style.left = `${(50 + (hx - CX) * (W / H) * 100).toFixed(2)}%`;
     if (gl) updateEye(t, pose);
+  }
+
+  // 发顶往下 18% 那条带子里的 alpha 横向中心 —— 比整张图的包围盒稳，
+  // 弯腰的姿态里剑身、衣摆都会把包围盒拉偏
+  const headCx = {};
+  function measureHeadCx(pose) {
+    if (headCx[pose] !== undefined) return headCx[pose];
+    const img = imgs[pose];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const top = measureHead(pose);
+    if (top == null) return null;
+    const s = 0.25;
+    const w = Math.round(W * s);
+    const h = Math.round(H * s);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    const y0 = Math.round(h * top);
+    const y1 = Math.min(h - 1, Math.round(h * (top + 0.18)));
+    let lo = -1;
+    let hi = -1;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 60) {
+          if (lo < 0 || x < lo) lo = x;
+          if (x > hi) hi = x;
+        }
+      }
+    }
+    headCx[pose] = lo < 0 ? null : (lo + hi) / 2 / w;
+    return headCx[pose];
   }
 
   // 眼睛在 uv 里的高度随姿态变（低头/歪头/坐在地上），得跟着发顶一起挪

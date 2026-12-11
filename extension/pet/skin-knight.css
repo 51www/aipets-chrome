@@ -124,7 +124,8 @@ body[data-skin="knight"] .pet-header {
   height: calc(var(--pet-size) * 0.01);
 }
 
-body[data-fatigue="1"] .rig-knight .k-sweat {
+/* 这两张立绘自己画了汗（弯腰那张脸上就有），CSS 汗珠只补在还在跑的姿势上 */
+body[data-fatigue="1"][data-pose="run"] .rig-knight .k-sweat {
   opacity: 1;
 }
 
@@ -285,9 +286,27 @@ body[data-skin="knight"][data-state="running"] .k-shadow {
   transform: translateX(-50%) scaleX(1.06);
 }
 
-/* 跑久了停下来喘：脚步幅度收到三成（相位不跳），剩下的急促起伏交给 rig-warp 的快呼吸 */
-body[data-skin="knight"][data-state="running"][data-fatigue="1"] .ka-stage {
-  --k-run: 0.3;
+/* 停下来喘 / 擦汗：这两张立绘本身是站定的，别再叠跑步的上下颠 */
+body[data-skin="knight"][data-state="running"][data-pose="pant"] .ka-stage,
+body[data-skin="knight"][data-state="running"][data-pose="wipe"] .ka-stage {
+  animation: none;
+}
+
+body[data-skin="knight"][data-state="running"][data-pose="pant"] .k-shadow,
+body[data-skin="knight"][data-state="running"][data-pose="wipe"] .k-shadow {
+  opacity: 0.5;
+  transform: translateX(-50%) scaleX(0.94);
+}
+
+/* 换姿态时给一点淡入，别像换贴图：立绘层自带 0.26s 淡变，喘气/擦汗两张补上显示规则 */
+body[data-pose="pant"] .rig-knight .ka-pose[data-pose="pant"],
+body[data-pose="wipe"] .rig-knight .ka-pose[data-pose="wipe"] {
+  opacity: 1;
+}
+
+/* 这两张立绘自己画了汗（弯腰那张脸上就有），CSS 汗珠只在还在跑的姿势上补 */
+body[data-fatigue="1"][data-pose="run"] .rig-knight .k-sweat {
+  opacity: 1;
 }
 
 body[data-skin="knight"][data-state="running"][data-fatigue="1"] .k-shadow {

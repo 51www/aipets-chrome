@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -353,17 +353,61 @@ function waitForSpawn(child, timeout) {
   });
 }
 
-function overlayIsAlive() {
+function readOverlayAlive() {
   try {
-    const data = JSON.parse(fs.readFileSync(OVERLAY_ALIVE_FILE, 'utf8'));
-    return Number(data?.ts) > Date.now() - 6000;
+    return JSON.parse(fs.readFileSync(OVERLAY_ALIVE_FILE, 'utf8'));
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function overlayIsAlive() {
+  const data = readOverlayAlive();
+  return Number(data?.ts) > Date.now() - 6000 && Number(data?.pid) > 0;
+}
+
+function listOverlayPids(executable) {
+  if (process.platform === 'win32') return [];
+  try {
+    const output = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+    const pids = [];
+    for (const line of output.split('\n')) {
+      const match = line.trim().match(/^(\d+)\s+(.*)$/);
+      if (!match) continue;
+      const pid = Number(match[1]);
+      const command = match[2].trim();
+      if (!pid || pid === process.pid) continue;
+      if (command === executable || command.startsWith(`${executable} `)) pids.push(pid);
+    }
+    return pids;
+  } catch {
+    return [];
+  }
+}
+
+function killStaleOverlayProcesses(keepPids = []) {
+  if (process.platform === 'win32') return;
+  const executable = path.join(os.homedir(), '.aipets', 'runtime', 'overlay', 'AIPetsOverlay');
+  if (!fs.existsSync(executable)) return;
+  const keep = new Set(keepPids.map(Number).filter((pid) => Number.isFinite(pid) && pid > 0));
+  for (const pid of listOverlayPids(executable)) {
+    if (keep.has(pid)) continue;
+    try {
+      process.kill(pid, 'SIGTERM');
+      log(`已清理残留悬浮宠物进程：${pid}`);
+    } catch {
+    }
   }
 }
 
 async function startOverlay() {
   if (overlayProcess && !overlayProcess.killed) return true;
+
+  // 旧版 Swift 悬浮窗不写心跳，桥重启后会漏掉它。启动前先清扫这些孤儿，
+  // 否则用户桌面上会同时出现两个宠物，且旧的那个没有 stdin/心跳可以关。
+  const aliveData = readOverlayAlive();
+  const alivePid = Number(aliveData?.pid);
+  killStaleOverlayProcesses([alivePid, overlayProcess?.pid]);
 
   // 已有手动启动的悬浮窗（心跳新鲜）就直接复用，避免拉起第二个实例
   if (overlayIsAlive()) {
@@ -425,7 +469,7 @@ function stopOverlay() {
   if (!overlayProcess) {
     // 复用的手动实例：按心跳里的 pid 关掉
     try {
-      const data = JSON.parse(fs.readFileSync(OVERLAY_ALIVE_FILE, 'utf8'));
+      const data = readOverlayAlive();
       if (Number(data?.ts) > Date.now() - 6000 && Number(data?.pid)) {
         process.kill(Number(data.pid));
         fs.rmSync(OVERLAY_ALIVE_FILE, { force: true });
@@ -433,6 +477,7 @@ function stopOverlay() {
       }
     } catch {
     }
+    killStaleOverlayProcesses();
     return;
   }
   overlayClosing = true;
@@ -443,6 +488,7 @@ function stopOverlay() {
       processToStop.kill();
     } catch {
     }
+    killStaleOverlayProcesses();
     try {
       fs.rmSync(OVERLAY_ALIVE_FILE, { force: true });
     } catch {

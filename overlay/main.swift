@@ -6,6 +6,7 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
     private var webView: WKWebView!
     private var inputBuffer = Data()
     private var cursorTimer: Timer?
+    private var heartbeatTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -70,6 +71,7 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         window.orderFrontRegardless()
         startReadingStdin()
         startCursorWatch()
+        startHeartbeat()
     }
 
     /* 外观配置由本机桥写入，启动时读取 */
@@ -137,6 +139,39 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    /* 心跳：本机桥据此判断宠物是否已在运行，避免重复拉起第二个实例 */
+    private func startHeartbeat() {
+        writeHeartbeat()
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.writeHeartbeat()
+        }
+    }
+
+    private func writeHeartbeat() {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".aipets/overlay-alive.json")
+        let payload: [String: Any] = [
+            "pid": ProcessInfo.processInfo.processIdentifier,
+            "ts": Int64(Date().timeIntervalSince1970 * 1000)
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".aipets/overlay-alive.json")
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopHeartbeat()
     }
 
     private func startReadingStdin() {

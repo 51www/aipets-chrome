@@ -1079,6 +1079,10 @@ async function load() {
 }
 
 closeButton?.addEventListener('click', async () => {
+  try {
+    window.webkit?.messageHandlers?.pet?.postMessage({ action: 'close' });
+  } catch {
+  }
   await send({ type: 'CLOSE_PET' });
   window.close();
 });

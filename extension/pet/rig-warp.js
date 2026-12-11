@@ -15,7 +15,7 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
+  const POSES = ['idle', 'think', 'run', 'run-b', 'run-f', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   // head：头部额外衰减（1 = 全幅）。侧身/前冲的姿态头本来就不在中轴上，
@@ -25,6 +25,9 @@
     think: { amp: 0.85, speed: 0.9, breath: 0.95 },
     // 工作（前冲跑）：头偏在中轴左边，幅度一大就成纸片，只留身体重心和发丝
     run: { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
+    // 跑循环的另外两帧：只换腿，躯干参数与 run 完全一致，否则切帧会抖
+    'run-b': { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
+    'run-f': { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
     win: { amp: 1.8, speed: 2.0, breath: 1.6, head: 0.75 },
     sad: { amp: 0.55, speed: 0.7, breath: 0.7 },
     doze: { amp: 0.75, speed: 0.55, breath: 1.4 },
@@ -173,7 +176,7 @@
   const tex = {};       // pose -> WebGLTexture
   const texUsed = {};   // pose -> 最后使用序号（显存 LRU 用）
   let useSeq = 0;
-  const MAX_TEX = 2;    // 当前姿态 + 上一姿态，其余删掉重传，省显存
+  const MAX_TEX = 4;    // 当前姿态 + 上一姿态 + 跑循环的三帧，其余删掉重传，省显存
   let curPose = 'idle';
   let prevPose = 'idle';
   let fadeStart = 0;
@@ -184,6 +187,16 @@
   let motion = MOTION.quiet;
   let t0 = 0;
   let running = false;
+
+  /* ---------- 跑循环 ----------
+     工作状态不是一张定格图：三帧按 8fps 硬切，围着重心上下起伏。
+     帧名顺序 = 后腿蹬直 → 收腿 → 抬膝，转一圈 500ms，接近真人跑步节奏。
+     三帧都用同一套形变参数、对齐过头部与躯干，所以切帧不抖。 */
+  const RUN_CYCLE = ['run-f', 'run', 'run-b', 'run'];
+  const RUN_STEP = 125;
+  let runActive = false;
+  let runIdx = 1;
+  let runNextAt = 0;
 
   function compile(type, src) {
     const sh = gl.createShader(type);
@@ -325,6 +338,23 @@
     if (document.hidden) return;
     if (!canvas.offsetParent) return; // 皮肤不是剑客时页面被隐藏，别空转
 
+    // 跑循环：只换帧，不做淡入淡出（淡化会让腿看起来在糊）
+    if (runActive && now >= runNextAt) {
+      runIdx = (runIdx + 1) % RUN_CYCLE.length;
+      const next = RUN_CYCLE[runIdx];
+      if (next !== curPose) {
+        const np = PARAM[next] || PARAM.run;
+        prevPose = curPose;
+        curPose = next;
+        amp = np.amp;
+        speed = np.speed;
+        breath = np.breath;
+        head = np.head == null ? 1 : np.head;
+        fadeStart = 0;
+      }
+      runNextAt = now + RUN_STEP;
+    }
+
     const texA = ensureTexture(prevPose) || tex[curPose];
     const texB = ensureTexture(curPose);
     if (!texA || !texB) return;
@@ -390,6 +420,8 @@
   const headTop = {};
 
   function measureHead(pose) {
+    // 跑循环的三帧是对齐过的，头顶同一个位置，量一次就够（省掉两次整图采样）
+    if (pose === 'run-b' || pose === 'run-f') return measureHead('run');
     if (headTop[pose] !== undefined) return headTop[pose];
     const img = imgs[pose];
     if (!img || !img.complete || !img.naturalWidth) return null;
@@ -435,6 +467,20 @@
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');
     updateHaloPlacement(pose);
+
+    // 工作状态进跑循环；已经在循环里就别重置相位，否则每次状态刷新都会顿一下
+    if (pose === 'run') {
+      if (runActive) {
+        start();
+        return;
+      }
+      runActive = true;
+      runIdx = 1;
+      runNextAt = performance.now() + RUN_STEP;
+    } else {
+      runActive = false;
+    }
+
     updatePropAnchor(pose);
     if (pose === curPose) {
       start();
@@ -499,6 +545,11 @@
   }
 
   function updateBlink(now) {
+    // 眼窝坐标是正面待机量出来的，跑姿是侧身低头，眨眼会糊在脸颊上，干脆不眨
+    if (curPose === 'run' || curPose === 'run-b' || curPose === 'run-f') {
+      blinkVal = 0;
+      return;
+    }
     if (blinkHold) {
       blinkVal = blinkHold;
       return;

@@ -332,11 +332,22 @@ try {
 let lastPatAt = 0;
 let patTimer = null;
 
-// 摸头攒够次数解锁配饰，只庆祝第一次
+// 摸头攒够次数解锁配饰（只记进度，不自动戴）
 const ACC_UNLOCKS = [
   { cls: 'has-flower', at: 5, name: '小雏菊' },
   { cls: 'has-crown', at: 50, name: '小皇冠' }
 ];
+
+// 配饰默认回到原始形象：攒够次数只留解锁记录，戴不戴由交互决定
+// 以后要做「双击头部戴上 / 再双击摘下」这类交互，调 setPetAccessory 即可
+const ACC_AUTO = false;
+const ACC_WORN_KEY = 'aipets.accWorn';
+let accWorn = {};
+try {
+  accWorn = JSON.parse(localStorage.getItem(ACC_WORN_KEY) || '{}') || {};
+} catch {
+  accWorn = {};
+}
 
 function announceUnlock(name) {
   fx.setMode('confetti');
@@ -371,14 +382,21 @@ function applyBond() {
   let fresh = '';
   for (const item of ACC_UNLOCKS) {
     const owned = pats >= item.at;
-    root.classList.toggle(item.cls, owned);
-    if (owned && !seen[item.cls]) {
+    // 默认只认手动佩戴；ACC_AUTO 打开时才会按次数自动戴上
+    const shown = !!accWorn[item.cls] || (ACC_AUTO && owned);
+    root.classList.toggle(item.cls, shown);
+    if (ACC_AUTO && owned && !seen[item.cls]) {
       seen[item.cls] = 1;
       fresh = item.name;
     }
   }
   try {
     localStorage.setItem(ACC_KEY, JSON.stringify(seen));
+  } catch {
+  }
+
+  try {
+    localStorage.setItem(ACC_WORN_KEY, JSON.stringify(accWorn));
   } catch {
   }
 
@@ -1185,6 +1203,18 @@ window.setPetPats = (value) => {
   pats = Math.max(0, Number(value) || 0);
   applyBond();
 };
+// 配饰显隐：'flower' / 'crown' 戴上或摘下（on 传 false），'none' 全部摘下
+window.setPetAccessory = (name, on = true) => {
+  const map = { flower: 'has-flower', crown: 'has-crown' };
+  if (name === 'none') {
+    accWorn = {};
+  } else if (map[name]) {
+    if (on) accWorn[map[name]] = 1;
+    else delete accWorn[map[name]];
+  }
+  applyBond();
+  return Object.keys(accWorn);
+};
 
 /* demo 控制台：用 postMessage，跨域 iframe（含 file://）也能驱动 */
 window.addEventListener('message', (event) => {
@@ -1233,6 +1263,11 @@ window.addEventListener('message', (event) => {
 
   if (data.mood) {
     window.setPetMood(data.mood, data.moodMs || (data.mood === 'neutral' ? 0 : 8000));
+  }
+
+  // 配饰：'' / 'none' 全摘，'flower' / 'crown' 戴上
+  if (data.acc !== undefined) {
+    window.setPetAccessory(data.acc === '' ? 'none' : data.acc, data.accOn !== false);
   }
 
   if (data.time) {

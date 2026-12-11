@@ -15,32 +15,30 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
-  // head：头部额外衰减（1 = 全幅）。侧身/前冲的姿态头本来就不在中轴上，
-  // 绕腰支点一转整颗头会横着滑，所以要压低。
+  // head：头部衰减（1 = 全幅）。头离腰支点最远，幅度一大整颗头会横着滑，
+  // 看起来就像纸片在平移，所以幅度大的姿态都要压。
   const PARAM = {
     idle: { amp: 1.0, speed: 1.0, breath: 1.0 },
-    think: { amp: 0.85, speed: 0.9, breath: 0.95 },
+    think: { amp: 0.85, speed: 0.9, breath: 0.95, head: 0.75 },
     // 工作（前冲跑）：头偏在中轴左边，幅度一大就成纸片，只留身体重心和发丝
     run: { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
-    win: { amp: 1.8, speed: 2.0, breath: 1.6, head: 0.75 },
-    sad: { amp: 0.55, speed: 0.7, breath: 0.7 },
-    doze: { amp: 0.75, speed: 0.55, breath: 1.4 },
-    wave: { amp: 1.3, speed: 1.2, breath: 1.0 },
+    win: { amp: 1.8, speed: 2.0, breath: 1.6, head: 0.5 },
+    sad: { amp: 0.55, speed: 0.7, breath: 0.7, head: 0.85 },
+    doze: { amp: 0.75, speed: 0.55, breath: 1.4, head: 0.75 },
+    wave: { amp: 1.3, speed: 1.2, breath: 1.0, head: 0.55 },
     // 拔刀：动作快、幅度中，像一次短促的蓄力
-    draw: { amp: 1.7, speed: 2.1, breath: 1.2 },
+    draw: { amp: 1.7, speed: 2.1, breath: 1.2, head: 0.45 },
     // 守候：比待机更静，只有呼吸
-    sheath: { amp: 0.62, speed: 0.75, breath: 0.9 },
-    // 伸懒腰：慢而大，胸腔起伏明显
-    stretch: { amp: 1.9, speed: 0.68, breath: 1.7 },
+    sheath: { amp: 0.62, speed: 0.75, breath: 0.9, head: 0.8 },
     // 席地而坐：动作收得很小，只有呼吸和一点点歪头
-    sit: { amp: 0.7, speed: 0.6, breath: 1.35 },
+    sit: { amp: 0.7, speed: 0.6, breath: 1.35, head: 0.8 },
     // 蹲着缓一缓：整个人缩成一团，呼吸浅、几乎不动，只有极小的起伏
-    crouch: { amp: 0.42, speed: 0.5, breath: 0.75 },
+    crouch: { amp: 0.42, speed: 0.5, breath: 0.75, head: 0.9 },
     // 回头看一眼：头已经转过去了，身体别跟着晃，几乎只剩呼吸
-    lookback: { amp: 0.5, speed: 0.85, breath: 0.9 }
+    lookback: { amp: 0.5, speed: 0.85, breath: 0.9, head: 0.55 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -105,7 +103,7 @@
 
       // ---- 1. 腰部支点：上半身像活人一样前后微倾，腿脚完全不动 ----
       // 权重在颈部就吃满，头颈以上跟着上半身整体刚性转动，不再被拉出剪切
-      float wb = smoothstep(0.44, 0.80, h);
+      float wb = smoothstep(0.44, 0.76, h);
       float bend = sin(uT * 0.86) * 0.048 * uAmp * wb + uEv.x * wb;
       vec2 q = uv - vec2(uCx, uWaist);
       float sb = sin(bend);
@@ -113,10 +111,10 @@
       uv = vec2(uCx, uWaist) + vec2(q.x * cb - q.y * sb, q.x * sb + q.y * cb);
 
       // ---- 2. 颈支点：头部再多偏一点，落在腰部动作之后，形成跟随 ----
-      // 过渡带压到 0.74~0.84（原来是到 1.0），头本身作为一个整体转，内部不产生形变
-      float wn = smoothstep(0.74, 0.84, h) * uHead;
+      // 过渡带压到下颌/脖子（0.66~0.76），头本身作为一个整体转，脸内部不产生形变
+      float wn = smoothstep(0.66, 0.76, h) * uHead;
       float ph = uT * 0.86 - 0.55;
-      float nod = sin(ph) * 0.062 * uAmp * wn + uEv.y * wn;
+      float nod = sin(ph) * 0.050 * uAmp * wn + uEv.y * wn;
       vec2 r = uv - vec2(uCx, uNeck);
       float sn = sin(nod);
       float cn = cos(nod);
@@ -124,17 +122,17 @@
       // 歪头之外再来一点真·点头：整颗头沿颈轴微沉，跟歪头错开四分之一拍
       uv.y += sin(ph + 1.55) * 0.009 * uAmp * wn + uEv.y * 0.35 * wn;
 
-      // ---- 3. 发丝：相位最晚，幅度最大，只有头顶/马尾这一段 ----
-      // 同样收窄过渡带：发丝整束甩，而不是每一缕被拉长
-      float wh = smoothstep(0.64, 0.78, h) * uHead;
-      uv.x += sin(uT * 1.05 - 1.15) * 0.024 * uAmp * wh + uEv.z * wh;
+      // ---- 3. 发丝：只甩头顶那一撮（0.86 以上全是头发，不会碰到脸） ----
+      // 原来的过渡带压在 0.64~0.78，正好横跨下巴到眼睛，整张脸会被横向抹开
+      float wh = smoothstep(0.86, 0.92, h) * uHead;
+      uv.x += sin(uT * 1.05 - 1.15) * 0.014 * uAmp * wh + uEv.z * wh;
 
       // ---- 4. 呼吸：胸腹容积变化，纵向起伏 ----
       float belly = smoothstep(0.38, 0.62, h) * (1.0 - smoothstep(0.68, 0.88, h));
       uv.y += sin(uT * 1.35) * 0.010 * uBreath * belly;
 
-      // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍 ----
-      uv.y += sin(uT * 1.35 - 0.8) * 0.006 * uBreath * smoothstep(0.78, 0.86, h) * uHead;
+      // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍，整颗头一起沉 ----
+      uv.y += sin(uT * 1.35 - 0.8) * 0.005 * uBreath * smoothstep(0.66, 0.76, h) * uHead;
 
       // ---- 6. 眨眼放到取色之后做（见下方 uBlink 处理）----
 

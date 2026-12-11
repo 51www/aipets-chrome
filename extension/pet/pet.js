@@ -519,10 +519,9 @@ function applyMood(name) {
 /* ---------- 剑客立绘姿态：状态映射到贴图 ---------- */
 // 剑客皮肤不再用矢量骨架，姿态由 data-pose 选一张透明底立绘，CSS 负责交叉淡入与微动作。
 
-// 三个补充姿态：拔刀（任务刚起手）/ 守候（待机久了收刀 standby）/ 伸懒腰（守候里偶尔活动一下）
-// 时间点全部挂在"犯困阈值"上：待机到阈值的一半开始守候，守候中间夹几次伸懒腰。
+// 三个补充姿态：拔刀（任务刚起手）/ 守候（待机久了收刀 standby）
+// 时间点全部挂在"犯困阈值"上：待机到阈值的一半开始守候。
 let poseHold = null;          // { name, until }：临时姿态，优先于状态
-let stretchAt = 0;            // 下一次伸懒腰的时间点
 let prevPoseState = null;     // 上一次的状态，用来判断"刚从待机起手"
 let sitAt = 0;                // 下一次夜里坐下歇口气的时间点
 let lookbackAt = 0;             // 下一次回头看一眼的时间点
@@ -547,11 +546,6 @@ function idleVariant() {
     lookbackAt = now + 20000 + Math.random() * 16000;
     holdPose('lookback', 1200);
   }
-  if (!stretchAt) stretchAt = now + limit * 0.18 + Math.random() * limit * 0.1;
-  if (now >= stretchAt) {
-    stretchAt = now + limit * 0.22 + Math.random() * limit * 0.12;
-    holdPose('stretch', 2800);
-  }
   return 'sheath';
 }
 
@@ -575,7 +569,7 @@ function applyPose() {
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
-  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }
@@ -1042,7 +1036,7 @@ function startBehaviors() {
   scheduleBlink();
   scheduleAct();
   checkDoze();
-  // 待机变体（收刀守候 / 伸懒腰）不是状态切换触发的，得自己轮询
+  // 待机变体（收刀守候 / 坐下 / 回头）不是状态切换触发的，得自己轮询
   clearInterval(idleVarTimer);
   idleVarTimer = setInterval(() => {
     if (state === 'idle' && !document.hidden) applyPose();

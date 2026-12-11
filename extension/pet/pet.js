@@ -700,7 +700,14 @@ function setProgress(value) {
 /* ---------- 任务类型道具：按在干什么浮一个小图标 ---------- */
 const PROP_KINDS = new Set(['code', 'write', 'search', 'chat']);
 
+// 和光环的位置打架，默认不再显示；代码和素材保留，demo 页仍可强制打开
+const PROP_ENABLED = false;
+
 function setProp(kind, force = false) {
+  if (!PROP_ENABLED && !force) {
+    delete root.dataset.prop;
+    return;
+  }
   if (kind && PROP_KINDS.has(kind) && (force || BUSY_STATES.has(state))) {
     root.dataset.prop = kind;
   } else {

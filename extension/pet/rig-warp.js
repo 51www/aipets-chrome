@@ -18,11 +18,14 @@
   const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
+  // head：头部额外衰减（1 = 全幅）。侧身/前冲的姿态头本来就不在中轴上，
+  // 绕腰支点一转整颗头会横着滑，所以要压低。
   const PARAM = {
     idle: { amp: 1.0, speed: 1.0, breath: 1.0 },
     think: { amp: 0.85, speed: 0.9, breath: 0.95 },
-    run: { amp: 2.6, speed: 3.0, breath: 1.6 },
-    win: { amp: 2.2, speed: 2.0, breath: 1.8 },
+    // 工作（前冲跑）：头偏在中轴左边，幅度一大就成纸片，只留身体重心和发丝
+    run: { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
+    win: { amp: 1.8, speed: 2.0, breath: 1.6, head: 0.75 },
     sad: { amp: 0.55, speed: 0.7, breath: 0.7 },
     doze: { amp: 0.75, speed: 0.55, breath: 1.4 },
     wave: { amp: 1.3, speed: 1.2, breath: 1.0 },
@@ -81,6 +84,7 @@
     uniform float uT;      // 已经按状态频率缩放过的秒数
     uniform float uAmp;
     uniform float uBreath;
+    uniform float uHead;   // 头部衰减（侧身姿态压低，避免整颗头被拉成纸片）
     uniform float uCx;
     uniform float uWaist;
     uniform float uNeck;
@@ -100,7 +104,8 @@
       float h = clamp(uv.y, 0.0, 1.0);          // 0 = 脚底，1 = 头顶
 
       // ---- 1. 腰部支点：上半身像活人一样前后微倾，腿脚完全不动 ----
-      float wb = smoothstep(0.44, 0.96, h);
+      // 权重在颈部就吃满，头颈以上跟着上半身整体刚性转动，不再被拉出剪切
+      float wb = smoothstep(0.44, 0.80, h);
       float bend = sin(uT * 0.86) * 0.048 * uAmp * wb + uEv.x * wb;
       vec2 q = uv - vec2(uCx, uWaist);
       float sb = sin(bend);
@@ -108,7 +113,8 @@
       uv = vec2(uCx, uWaist) + vec2(q.x * cb - q.y * sb, q.x * sb + q.y * cb);
 
       // ---- 2. 颈支点：头部再多偏一点，落在腰部动作之后，形成跟随 ----
-      float wn = smoothstep(0.74, 1.0, h);
+      // 过渡带压到 0.74~0.84（原来是到 1.0），头本身作为一个整体转，内部不产生形变
+      float wn = smoothstep(0.74, 0.84, h) * uHead;
       float ph = uT * 0.86 - 0.55;
       float nod = sin(ph) * 0.062 * uAmp * wn + uEv.y * wn;
       vec2 r = uv - vec2(uCx, uNeck);
@@ -119,7 +125,8 @@
       uv.y += sin(ph + 1.55) * 0.009 * uAmp * wn + uEv.y * 0.35 * wn;
 
       // ---- 3. 发丝：相位最晚，幅度最大，只有头顶/马尾这一段 ----
-      float wh = smoothstep(0.66, 1.0, h);
+      // 同样收窄过渡带：发丝整束甩，而不是每一缕被拉长
+      float wh = smoothstep(0.64, 0.78, h) * uHead;
       uv.x += sin(uT * 1.05 - 1.15) * 0.024 * uAmp * wh + uEv.z * wh;
 
       // ---- 4. 呼吸：胸腹容积变化，纵向起伏 ----
@@ -127,7 +134,7 @@
       uv.y += sin(uT * 1.35) * 0.010 * uBreath * belly;
 
       // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍 ----
-      uv.y += sin(uT * 1.35 - 0.8) * 0.006 * uBreath * smoothstep(0.78, 1.0, h);
+      uv.y += sin(uT * 1.35 - 0.8) * 0.006 * uBreath * smoothstep(0.78, 0.86, h) * uHead;
 
       // ---- 6. 眨眼放到取色之后做（见下方 uBlink 处理）----
 
@@ -173,6 +180,7 @@
   let amp = 1;
   let speed = 1;
   let breath = 1;
+  let head = 1;      // 头部衰减：侧身姿态压低，避免绕腰支点转时头被拉成纸片
   let motion = MOTION.quiet;
   let t0 = 0;
   let running = false;
@@ -233,6 +241,7 @@
       t: gl.getUniformLocation(prog, 'uT'),
       amp: gl.getUniformLocation(prog, 'uAmp'),
       breath: gl.getUniformLocation(prog, 'uBreath'),
+      head: gl.getUniformLocation(prog, 'uHead'),
       cx: gl.getUniformLocation(prog, 'uCx'),
       waist: gl.getUniformLocation(prog, 'uWaist'),
       neck: gl.getUniformLocation(prog, 'uNeck'),
@@ -335,6 +344,7 @@
     gl.uniform1f(uni.t, ((now - t0) / 1000) * speed);
     gl.uniform1f(uni.amp, amp * motion);
     gl.uniform1f(uni.breath, breath * motion);
+    gl.uniform1f(uni.head, head);
     updateEvent(now);
     gl.uniform3f(uni.ev, evNow[0] * amp * motion, evNow[1] * amp * motion, evNow[2] * amp * motion);
     updateBlink(now);
@@ -349,12 +359,12 @@
       const a = amp * motion;
       const b = breath * motion;
       const bend = Math.sin(tt * 0.86) * 0.048 * a;
-      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a;
+      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a * head;
       const ex = evNow[0] * a;
-      const ey = evNow[1] * a;
+      const ey = evNow[1] * a * head;
       const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b
-        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 + ey * 0.55;
+      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b * head
+        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 * head + ey * 0.55;
       const petH = canvas.clientHeight || 400;
       halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
     }
@@ -420,6 +430,7 @@
     amp = p.amp;
     speed = p.speed;
     breath = p.breath;
+    head = p.head == null ? 1 : p.head;
 
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');

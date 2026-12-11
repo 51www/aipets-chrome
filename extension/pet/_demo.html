@@ -129,8 +129,24 @@
           <button data-pat="right">摸右脸</button>
           <button data-pat="combo">连摸三下</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnFatigue">喘口气</button>
+          <button id="btnWipe">擦把汗</button>
+          <button id="btnFatigueLong">喘久一点</button>
+        </div>
+        <p class="note">「喘口气」是工作状态里每 55~95 秒自动插一次的中间动作：先是弯腰撑膝大口喘气，下一次换成抬手擦汗，两张立绘轮着来，每段 4 秒左右，结束交叉淡回跑动。这几个按钮只是手动触发一次，方便看细节。</p>
         <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
         <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
+      </div>
+
+      <div class="group">
+        <h2>配饰（默认不戴，这里手动试）</h2>
+        <div class="row" id="accs">
+          <button data-acc="" class="on">不戴</button>
+          <button data-acc="flower">小雏菊</button>
+          <button data-acc="crown">小皇冠</button>
+        </div>
+        <p class="note">摸头次数只记亲密度（5 / 20 / 50 级光圈），不再自动戴配饰；戴不戴由这里或以后的双击交互决定。</p>
       </div>
 
       <div class="group">
@@ -166,6 +182,30 @@
           <button data-skin="knight">剑客</button>
         </div>
         <p class="note">前四套是同一只水豚换色板（毛色、光环、腮红、道具一起换），剑客是另一套骨架。</p>
+      </div>
+
+      <div class="group">
+        <h2>剑客姿态</h2>
+        <div id="poses">
+          <div class="row">
+            <button data-pose="auto" class="on">自动</button>
+            <button data-pose="idle">待机</button>
+            <button data-pose="think">思考</button>
+            <button data-pose="run">工作</button>
+            <button data-pose="win">成功</button>
+            <button data-pose="sad">失败</button>
+            <button data-pose="wave">等待</button>
+            <button data-pose="doze">打盹</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button data-pose="draw">出刀</button>
+            <button data-pose="sheath">守候</button>
+            <button data-pose="sit">席地坐</button>
+            <button data-pose="crouch">蹲着缓</button>
+            <button data-pose="lookback">回头看</button>
+          </div>
+        </div>
+        <p class="note">先把皮肤切到「剑客」再看。下面五个是状态机自己挑时机插的补充姿态：出刀是待机→工作的 1.2 秒前摇，蹲着缓是失败→待机的 6 秒余韵，席地坐只在夜里待机出现，回头看是守候中每 20~36 秒一次。点「自动」交还给状态机。</p>
       </div>
 
       <div class="group">
@@ -221,6 +261,15 @@
     bindGroup('#skins', 'skin', 'skin');
     bindGroup('#moods', 'mood', 'mood');
 
+    /* 剑客姿态：钉住某一张立绘看细节，选「自动」交还状态机 */
+    document.querySelectorAll('#poses [data-pose]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#poses button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ pose: button.dataset.pose });
+      });
+    });
+
     /* 进度环：先切到「工作中」，再推进度 */
     document.querySelectorAll('#progress [data-progress]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -261,8 +310,29 @@
     });
 
     document.querySelector('#btnBlink').addEventListener('click', () => post({ blink: true }));
+    document.querySelector('#btnFatigue').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 4200, fatiguePose: 'pant' });
+    });
+    document.querySelector('#btnWipe').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 4200, fatiguePose: 'wipe' });
+    });
+    document.querySelector('#btnFatigueLong').addEventListener('click', () => {
+      post({ state: 'running' });
+      post({ fatigue: true, fatigueMs: 9000, fatiguePose: 'pant' });
+    });
     document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
     document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));
+
+    /* 配饰：手动戴上 / 摘下 */
+    document.querySelectorAll('#accs [data-acc]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#accs button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ acc: button.dataset.acc });
+      });
+    });
 
     /* 时段切换 */
     document.querySelectorAll('#times [data-hour]').forEach((button) => {

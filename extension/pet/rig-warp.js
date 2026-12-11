@@ -15,29 +15,38 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'stretch', 'sit', 'crouch', 'lookback'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe'];
+
+  // 这两张是"跑累了停下来"的专用立绘：画面本身已经弯腰/抬手，
+  // 再叠形变的前俯就会歪，而且眼睛在低头的脸上，眨眼会把脸抹花，所以关掉眨眼。
+  const NO_BLINK = new Set(['pant', 'wipe']);
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
+  // head：头部衰减（1 = 全幅）。头离腰支点最远，幅度一大整颗头会横着滑，
+  // 看起来就像纸片在平移，所以幅度大的姿态都要压。
   const PARAM = {
     idle: { amp: 1.0, speed: 1.0, breath: 1.0 },
-    think: { amp: 0.85, speed: 0.9, breath: 0.95 },
-    run: { amp: 2.6, speed: 3.0, breath: 1.6 },
-    win: { amp: 2.2, speed: 2.0, breath: 1.8 },
-    sad: { amp: 0.55, speed: 0.7, breath: 0.7 },
-    doze: { amp: 0.75, speed: 0.55, breath: 1.4 },
-    wave: { amp: 1.3, speed: 1.2, breath: 1.0 },
+    think: { amp: 0.85, speed: 0.9, breath: 0.95, head: 0.75 },
+    // 工作（前冲跑）：头偏在中轴左边，幅度一大就成纸片，只留身体重心和发丝
+    run: { amp: 1.15, speed: 2.2, breath: 1.05, head: 0.5 },
+    win: { amp: 1.8, speed: 2.0, breath: 1.6, head: 0.5 },
+    sad: { amp: 0.55, speed: 0.7, breath: 0.7, head: 0.85 },
+    doze: { amp: 0.75, speed: 0.55, breath: 1.4, head: 0.75 },
+    wave: { amp: 1.3, speed: 1.2, breath: 1.0, head: 0.55 },
     // 拔刀：动作快、幅度中，像一次短促的蓄力
-    draw: { amp: 1.7, speed: 2.1, breath: 1.2 },
+    draw: { amp: 1.7, speed: 2.1, breath: 1.2, head: 0.45 },
     // 守候：比待机更静，只有呼吸
-    sheath: { amp: 0.62, speed: 0.75, breath: 0.9 },
-    // 伸懒腰：慢而大，胸腔起伏明显
-    stretch: { amp: 1.9, speed: 0.68, breath: 1.7 },
+    sheath: { amp: 0.62, speed: 0.75, breath: 0.9, head: 0.8 },
     // 席地而坐：动作收得很小，只有呼吸和一点点歪头
-    sit: { amp: 0.7, speed: 0.6, breath: 1.35 },
+    sit: { amp: 0.7, speed: 0.6, breath: 1.35, head: 0.8 },
     // 蹲着缓一缓：整个人缩成一团，呼吸浅、几乎不动，只有极小的起伏
-    crouch: { amp: 0.42, speed: 0.5, breath: 0.75 },
+    crouch: { amp: 0.42, speed: 0.5, breath: 0.75, head: 0.9 },
     // 回头看一眼：头已经转过去了，身体别跟着晃，几乎只剩呼吸
-    lookback: { amp: 0.5, speed: 0.85, breath: 0.9 }
+    lookback: { amp: 0.5, speed: 0.85, breath: 0.9, head: 0.55 },
+    // 弯腰喘气：画里已经俯身了，形变只留急促的胸腹起伏，几乎不晃
+    pant: { amp: 0.34, speed: 0.5, breath: 1.9, head: 0.85 },
+    // 抬手擦汗：站得直一点，呼吸稍微收着
+    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -81,10 +90,12 @@
     uniform float uT;      // 已经按状态频率缩放过的秒数
     uniform float uAmp;
     uniform float uBreath;
+    uniform float uHead;   // 头部衰减（侧身姿态压低，避免整颗头被拉成纸片）
     uniform float uCx;
     uniform float uWaist;
     uniform float uNeck;
     uniform vec3 uEv;      // 偶发小事件：x 额外倾身 / y 额外点头 / z 额外交丝
+    uniform float uFat;    // 疲劳喘息：0 = 正常，1 = 停步大喘气
     uniform float uBlink;  // 0 = 睁眼，1 = 闭眼
     uniform vec3 uEye;     // x 左眼中心 / y 右眼中心 / z 眼睛所在的 v
     uniform vec2 uEyeR;    // 眼窝椭圆半径
@@ -100,17 +111,20 @@
       float h = clamp(uv.y, 0.0, 1.0);          // 0 = 脚底，1 = 头顶
 
       // ---- 1. 腰部支点：上半身像活人一样前后微倾，腿脚完全不动 ----
-      float wb = smoothstep(0.44, 0.96, h);
-      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb + uEv.x * wb;
+      // 权重在颈部就吃满，头颈以上跟着上半身整体刚性转动，不再被拉出剪切
+      float wb = smoothstep(0.44, 0.76, h);
+      // 喘气时整个人站住不动了，重心晃动的幅度要压下去，否则一边大喘一边还在晃很假
+      float bend = sin(uT * 0.86) * 0.048 * uAmp * wb * (1.0 - 0.6 * uFat) + uEv.x * wb;
       vec2 q = uv - vec2(uCx, uWaist);
       float sb = sin(bend);
       float cb = cos(bend);
       uv = vec2(uCx, uWaist) + vec2(q.x * cb - q.y * sb, q.x * sb + q.y * cb);
 
       // ---- 2. 颈支点：头部再多偏一点，落在腰部动作之后，形成跟随 ----
-      float wn = smoothstep(0.74, 1.0, h);
+      // 过渡带压到下颌/脖子（0.66~0.76），头本身作为一个整体转，脸内部不产生形变
+      float wn = smoothstep(0.66, 0.76, h) * uHead;
       float ph = uT * 0.86 - 0.55;
-      float nod = sin(ph) * 0.062 * uAmp * wn + uEv.y * wn;
+      float nod = sin(ph) * 0.050 * uAmp * wn + uEv.y * wn;
       vec2 r = uv - vec2(uCx, uNeck);
       float sn = sin(nod);
       float cn = cos(nod);
@@ -118,18 +132,33 @@
       // 歪头之外再来一点真·点头：整颗头沿颈轴微沉，跟歪头错开四分之一拍
       uv.y += sin(ph + 1.55) * 0.009 * uAmp * wn + uEv.y * 0.35 * wn;
 
-      // ---- 3. 发丝：相位最晚，幅度最大，只有头顶/马尾这一段 ----
-      float wh = smoothstep(0.66, 1.0, h);
-      uv.x += sin(uT * 1.05 - 1.15) * 0.024 * uAmp * wh + uEv.z * wh;
+      // ---- 3. 发丝：只甩头顶那一撮（0.86 以上全是头发，不会碰到脸） ----
+      // 原来的过渡带压在 0.64~0.78，正好横跨下巴到眼睛，整张脸会被横向抹开
+      float wh = smoothstep(0.86, 0.92, h) * uHead;
+      uv.x += sin(uT * 1.05 - 1.15) * 0.014 * uAmp * wh + uEv.z * wh;
 
       // ---- 4. 呼吸：胸腹容积变化，纵向起伏 ----
       float belly = smoothstep(0.38, 0.62, h) * (1.0 - smoothstep(0.68, 0.88, h));
       uv.y += sin(uT * 1.35) * 0.010 * uBreath * belly;
 
-      // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍 ----
-      uv.y += sin(uT * 1.35 - 0.8) * 0.006 * uBreath * smoothstep(0.78, 1.0, h);
+      // ---- 5. 头部起伏：呼吸带起来的点头，比身体晚一拍，整颗头一起沉 ----
+      uv.y += sin(uT * 1.35 - 0.8) * 0.005 * uBreath * smoothstep(0.66, 0.76, h) * uHead;
 
-      // ---- 6. 眨眼放到取色之后做（见下方 uBlink 处理）----
+      // ---- 6. 疲劳喘息：上半身前俯、肩沉，胸腹换成快呼吸，头跟着一沉一沉 ----
+      // 一个周期里 3 次急促呼吸，读起来是"跑累了站住喘两口"，不是慢呼吸
+      if (uFat > 0.001) {
+        float pant = sin(uT * 3.4);
+        // 上身前俯（腰以下不动，脚还踩在原地）
+        uv.y -= 0.026 * uFat * smoothstep(0.42, 0.78, h);
+        // 肩头往下垮一点
+        uv.y -= 0.012 * uFat * smoothstep(0.56, 0.74, h);
+        // 横膈膜的急促起伏，幅度比平时呼吸大
+        uv.y += pant * 0.026 * uFat * belly;
+        // 头随喘气下沉、回抬，比胸腔晚半拍
+        uv.y += sin(uT * 3.4 - 0.55) * 0.017 * uFat * smoothstep(0.64, 0.78, h) * uHead;
+      }
+
+      // ---- 7. 眨眼放到取色之后做（见下方 uBlink 处理）----
 
       vec4 a = texture2D(uTexA, uv);
       vec4 b = texture2D(uTexB, uv);
@@ -173,9 +202,12 @@
   let amp = 1;
   let speed = 1;
   let breath = 1;
+  let head = 1;      // 头部衰减：侧身姿态压低，避免绕腰支点转时头被拉成纸片
   let motion = MOTION.quiet;
   let t0 = 0;
   let running = false;
+  let fat = 0;        // 当前喘息强度（每帧向 fatTarget 缓动，避免"啪"地切换）
+  let fatTarget = 0;
 
   function compile(type, src) {
     const sh = gl.createShader(type);
@@ -233,10 +265,12 @@
       t: gl.getUniformLocation(prog, 'uT'),
       amp: gl.getUniformLocation(prog, 'uAmp'),
       breath: gl.getUniformLocation(prog, 'uBreath'),
+      head: gl.getUniformLocation(prog, 'uHead'),
       cx: gl.getUniformLocation(prog, 'uCx'),
       waist: gl.getUniformLocation(prog, 'uWaist'),
       neck: gl.getUniformLocation(prog, 'uNeck'),
       ev: gl.getUniformLocation(prog, 'uEv'),
+      fat: gl.getUniformLocation(prog, 'uFat'),
       blink: gl.getUniformLocation(prog, 'uBlink'),
       eye: gl.getUniformLocation(prog, 'uEye'),
       eyeR: gl.getUniformLocation(prog, 'uEyeR')
@@ -335,10 +369,16 @@
     gl.uniform1f(uni.t, ((now - t0) / 1000) * speed);
     gl.uniform1f(uni.amp, amp * motion);
     gl.uniform1f(uni.breath, breath * motion);
+    gl.uniform1f(uni.head, head);
     updateEvent(now);
     gl.uniform3f(uni.ev, evNow[0] * amp * motion, evNow[1] * amp * motion, evNow[2] * amp * motion);
+    // 喘息强度做指数缓动：进 0.35s、退 0.5s 左右，看不出开关
+    fat += (fatTarget - fat) * (fatTarget > fat ? 0.09 : 0.06);
+    if (Math.abs(fatTarget - fat) < 0.004) fat = fatTarget;
+    gl.uniform1f(uni.fat, fat);
     updateBlink(now);
-    gl.uniform1f(uni.blink, blinkVal);
+    // 低头/抬手的立绘上眼窝坐标会偏，宁可这几帧不眨，也不要在脸上抹一块
+    gl.uniform1f(uni.blink, NO_BLINK.has(curPose) ? 0 : blinkVal);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
@@ -349,12 +389,12 @@
       const a = amp * motion;
       const b = breath * motion;
       const bend = Math.sin(tt * 0.86) * 0.048 * a;
-      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a;
+      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a * head;
       const ex = evNow[0] * a;
-      const ey = evNow[1] * a;
+      const ey = evNow[1] * a * head;
       const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b
-        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 + ey * 0.55;
+      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b * head
+        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 * head + ey * 0.55;
       const petH = canvas.clientHeight || 400;
       halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
     }
@@ -366,7 +406,44 @@
     if (t == null) return;
     // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
     halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
+    // 头本身偏离中轴的姿态（比如弯腰喘气），光环要跟着横移，否则会飘在空处
+    const hx = measureHeadCx(pose);
+    if (hx != null) halo.style.left = `${(50 + (hx - CX) * (W / H) * 100).toFixed(2)}%`;
     if (gl) updateEye(t, pose);
+  }
+
+  // 发顶往下 18% 那条带子里的 alpha 横向中心 —— 比整张图的包围盒稳，
+  // 弯腰的姿态里剑身、衣摆都会把包围盒拉偏
+  const headCx = {};
+  function measureHeadCx(pose) {
+    if (headCx[pose] !== undefined) return headCx[pose];
+    const img = imgs[pose];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const top = measureHead(pose);
+    if (top == null) return null;
+    const s = 0.25;
+    const w = Math.round(W * s);
+    const h = Math.round(H * s);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    const y0 = Math.round(h * top);
+    const y1 = Math.min(h - 1, Math.round(h * (top + 0.18)));
+    let lo = -1;
+    let hi = -1;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 60) {
+          if (lo < 0 || x < lo) lo = x;
+          if (x > hi) hi = x;
+        }
+      }
+    }
+    headCx[pose] = lo < 0 ? null : (lo + hi) / 2 / w;
+    return headCx[pose];
   }
 
   // 眼睛在 uv 里的高度随姿态变（低头/歪头/坐在地上），得跟着发顶一起挪
@@ -420,6 +497,7 @@
     amp = p.amp;
     speed = p.speed;
     breath = p.breath;
+    head = p.head == null ? 1 : p.head;
 
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');
@@ -585,6 +663,63 @@
   const toUserX = (fx) => 100 + (fx - CX) * KX;
   const toUserY = (fy) => fy * 200;
 
+  /* 汗珠要贴在"太阳穴"上，而头框的右边界其实被马尾占了，直接用会飘到头发里。
+     所以在头部区域里扫一遍肤色像素：取最右一列肤色和肤色行的中位数，
+     就是脸的右缘（＝太阳穴）位置。每个姿态扫一次，结果缓存。 */
+  /* 汗珠要贴在太阳穴/脸颊上。头框右边界被马尾占着，直接换算会飘进头发里；
+     自动扫肤色在跑姿（整个人前倾、头发压着脸）时又容易扫到脖子和胸口。
+     跑姿是唯一需要出汗的姿态，索性按画布比例写死一个点：
+     脸颊右缘 ≈ (0.20, 0.19)，往外挪一点点就是太阳穴下方。 */
+  const SWEAT_FIX = {
+    run: { x: 0.205, y: 0.181 }
+  };
+
+  const faceBox = {};
+
+  function measureFace(pose) {
+    if (faceBox[pose] !== undefined) return faceBox[pose];
+    const img = imgs[pose];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const s = 0.25;
+    const w = Math.round(W * s);
+    const h = Math.round(H * s);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+    const yLo = Math.round(h * 0.07);
+    const yEnd = Math.round(h * 0.21);
+    let right = -1;
+    let rightY = 0;
+    let count = 0;
+    for (let y = yLo; y < yEnd; y++) {
+      for (let x = w - 1; x >= 0; x--) {
+        const i = (y * w + x) * 4;
+        if (data[i + 3] < 200) continue;
+        const r = data[i];
+        const gg = data[i + 1];
+        const b = data[i + 2];
+        // 皮肤：暖白偏黄，明显比蓝通道亮，且不是纯白高光
+        if (r > 205 && gg > 160 && b > 140 && r - b > 28 && r - gg < 70) {
+          if (x > right) {
+            right = x;
+            rightY = y;
+          }
+          count++;
+          break;
+        }
+      }
+    }
+    if (right < 0 || !count) {
+      faceBox[pose] = null;
+      return null;
+    }
+    faceBox[pose] = { x: right / w, y: rightY / h, n: count };
+    return faceBox[pose];
+  }
+
   function updatePropAnchor(pose) {
     const box = measureBox(pose);
     if (!box) return;
@@ -592,6 +727,23 @@
     const py = toUserY(box.top) + 2;
     document.body.style.setProperty('--prop-x', `${px.toFixed(1)}px`);
     document.body.style.setProperty('--prop-y', `${py.toFixed(1)}px`);
+    // 汗珠从太阳穴往下淌：跑姿用写死的点，其余姿态退回头框右缘
+    const fix = SWEAT_FIX[pose];
+    const face = fix ? null : measureFace(pose);
+    let sx;
+    let sy;
+    if (fix) {
+      sx = 50 + (fix.x - CX) * (W / H) * 100;
+      sy = fix.y * 100;
+    } else if (face) {
+      sx = 50 + (face.x - CX) * (W / H) * 100 + 0.6;
+      sy = face.y * 100 + 3.4;
+    } else {
+      sx = 50 + (box.right - CX) * (W / H) * 100 - 1;
+      sy = box.top * 100 + 3.2;
+    }
+    document.body.style.setProperty('--sweat-x', `${sx.toFixed(1)}%`);
+    document.body.style.setProperty('--sweat-y', `${sy.toFixed(1)}%`);
   }
 
   window.KnightWarp = {
@@ -599,9 +751,14 @@
     setMotion,
     blink,
     debug: () => headTop,
-    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName, blink: +blinkVal.toFixed(2) }),
+    info: () => ({ gl2, alive: Object.keys(tex), box: headBox, ev: evName, fat: +fat.toFixed(2), blink: +blinkVal.toFixed(2) }),
     // 自测用：0 睁眼 / 1 闭眼
     setBlink(v) { blinkHold = v; },
+    // 疲劳喘息：1 = 站住大喘气（快呼吸 + 上身下沉 + 重心停摆），0 = 恢复跑动
+    setFatigue(v) {
+      fatTarget = Math.max(0, Math.min(1, Number(v) || 0));
+      return fatTarget;
+    },
     // 自测/演示用：立刻触发一次小事件
     event(name) {
       if (!EVENTS[name]) return false;

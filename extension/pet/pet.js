@@ -332,11 +332,22 @@ try {
 let lastPatAt = 0;
 let patTimer = null;
 
-// 摸头攒够次数解锁配饰，只庆祝第一次
+// 摸头攒够次数解锁配饰（只记进度，不自动戴）
 const ACC_UNLOCKS = [
   { cls: 'has-flower', at: 5, name: '小雏菊' },
   { cls: 'has-crown', at: 50, name: '小皇冠' }
 ];
+
+// 配饰默认回到原始形象：攒够次数只留解锁记录，戴不戴由交互决定
+// 以后要做「双击头部戴上 / 再双击摘下」这类交互，调 setPetAccessory 即可
+const ACC_AUTO = false;
+const ACC_WORN_KEY = 'aipets.accWorn';
+let accWorn = {};
+try {
+  accWorn = JSON.parse(localStorage.getItem(ACC_WORN_KEY) || '{}') || {};
+} catch {
+  accWorn = {};
+}
 
 function announceUnlock(name) {
   fx.setMode('confetti');
@@ -371,14 +382,21 @@ function applyBond() {
   let fresh = '';
   for (const item of ACC_UNLOCKS) {
     const owned = pats >= item.at;
-    root.classList.toggle(item.cls, owned);
-    if (owned && !seen[item.cls]) {
+    // 默认只认手动佩戴；ACC_AUTO 打开时才会按次数自动戴上
+    const shown = !!accWorn[item.cls] || (ACC_AUTO && owned);
+    root.classList.toggle(item.cls, shown);
+    if (ACC_AUTO && owned && !seen[item.cls]) {
       seen[item.cls] = 1;
       fresh = item.name;
     }
   }
   try {
     localStorage.setItem(ACC_KEY, JSON.stringify(seen));
+  } catch {
+  }
+
+  try {
+    localStorage.setItem(ACC_WORN_KEY, JSON.stringify(accWorn));
   } catch {
   }
 
@@ -501,10 +519,9 @@ function applyMood(name) {
 /* ---------- 剑客立绘姿态：状态映射到贴图 ---------- */
 // 剑客皮肤不再用矢量骨架，姿态由 data-pose 选一张透明底立绘，CSS 负责交叉淡入与微动作。
 
-// 三个补充姿态：拔刀（任务刚起手）/ 守候（待机久了收刀 standby）/ 伸懒腰（守候里偶尔活动一下）
-// 时间点全部挂在"犯困阈值"上：待机到阈值的一半开始守候，守候中间夹几次伸懒腰。
+// 三个补充姿态：拔刀（任务刚起手）/ 守候（待机久了收刀 standby）
+// 时间点全部挂在"犯困阈值"上：待机到阈值的一半开始守候。
 let poseHold = null;          // { name, until }：临时姿态，优先于状态
-let stretchAt = 0;            // 下一次伸懒腰的时间点
 let prevPoseState = null;     // 上一次的状态，用来判断"刚从待机起手"
 let sitAt = 0;                // 下一次夜里坐下歇口气的时间点
 let lookbackAt = 0;             // 下一次回头看一眼的时间点
@@ -512,6 +529,61 @@ let idleVarTimer = null;
 
 function holdPose(name, ms) {
   poseHold = { name, until: Date.now() + ms };
+}
+
+/* ---------- 工作久了停下来喘口气 ----------
+   真实场景里一次任务会跑十几分钟，一直匀速前冲像个跑步机贴纸。
+   所以进入工作态后隔一段时间插一段 4 秒左右的停顿，两种换着来：
+   弯腰撑膝喘气 / 抬手擦汗——都是单独的立绘帧，切换走交叉淡入，
+   形变只负责急促呼吸和汗珠，结束再淡回跑的姿势。中途状态变了就立刻收。 */
+const FATIGUE_FIRST = [20000, 40000];  // 进入工作后第一次
+const FATIGUE_NEXT = [55000, 95000];   // 之后每次的间隔
+const FATIGUE_POSES = ['pant', 'wipe']; // 交替出现，别老是一个动作
+let fatigueFlip = 0;
+let fatiguePose = null;
+let fatigueAt = 0;
+let fatigueBusy = false;
+let fatigueTimer = null;
+let fatigueTick = null;
+
+function scheduleFatigue([lo, hi]) {
+  fatigueAt = Date.now() + lo + Math.random() * (hi - lo);
+}
+
+function endFatigue() {
+  clearTimeout(fatigueTimer);
+  fatigueTimer = null;
+  fatigueBusy = false;
+  delete root.dataset.fatigue;
+  // 让姿态从"喘气/擦汗"淡回当前状态该有的样子
+  if (fatiguePose) {
+    if (poseHold && poseHold.name === fatiguePose) poseHold = null;
+    fatiguePose = null;
+    applyPose();
+  }
+  if (window.KnightWarp) window.KnightWarp.setFatigue(0);
+}
+
+// ms 可传，自测时想看清楚就拉长一点；force 供 demo 在任意状态直接摆出来
+// pose 指定这一轮用哪张（'pant' / 'wipe'），默认两张轮着来
+function playFatigue(ms = 4200, force = false, pose) {
+  if (fatigueBusy || document.hidden || dozing) return false;
+  if (!force && state !== 'running') return false;
+  fatigueBusy = true;
+  fatiguePose = pose === 'pant' || pose === 'wipe' ? pose : FATIGUE_POSES[fatigueFlip++ % 2];
+
+  root.dataset.fatigue = '1';
+  holdPose(fatiguePose, ms);
+  applyPose();
+  // 立绘已经弯下腰了，形变这边只补一点急促的胸腹起伏，别叠成两层弯腰
+  if (window.KnightWarp) window.KnightWarp.setFatigue(0.3);
+
+  clearTimeout(fatigueTimer);
+  fatigueTimer = setTimeout(() => {
+    endFatigue();
+    scheduleFatigue(FATIGUE_NEXT);
+  }, ms);
+  return true;
 }
 
 function idleVariant() {
@@ -529,11 +601,6 @@ function idleVariant() {
     lookbackAt = now + 20000 + Math.random() * 16000;
     holdPose('lookback', 1200);
   }
-  if (!stretchAt) stretchAt = now + limit * 0.18 + Math.random() * limit * 0.1;
-  if (now >= stretchAt) {
-    stretchAt = now + limit * 0.22 + Math.random() * limit * 0.12;
-    holdPose('stretch', 2800);
-  }
   return 'sheath';
 }
 
@@ -546,6 +613,9 @@ function applyPose() {
   if (prevPoseState === 'error' && (state === 'idle' || state === 'waiting') && !dozing) {
     holdPose('crouch', 6000);
   }
+  // 进出工作态：排上 / 收掉喘息
+  if (state === 'running' && prevPoseState !== 'running') scheduleFatigue(FATIGUE_FIRST);
+  if (state !== 'running' && fatigueBusy) endFatigue();
   prevPoseState = state;
 
   let pose = 'idle';
@@ -557,7 +627,7 @@ function applyPose() {
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
-  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'stretch' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
+  if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
   if (window.KnightWarp) window.KnightWarp.setPose(pose);
 }
@@ -682,7 +752,14 @@ function setProgress(value) {
 /* ---------- 任务类型道具：按在干什么浮一个小图标 ---------- */
 const PROP_KINDS = new Set(['code', 'write', 'search', 'chat']);
 
+// 和光环的位置打架，默认不再显示；代码和素材保留，demo 页仍可强制打开
+const PROP_ENABLED = false;
+
 function setProp(kind, force = false) {
+  if (!PROP_ENABLED && !force) {
+    delete root.dataset.prop;
+    return;
+  }
   if (kind && PROP_KINDS.has(kind) && (force || BUSY_STATES.has(state))) {
     root.dataset.prop = kind;
   } else {
@@ -1017,11 +1094,18 @@ function startBehaviors() {
   scheduleBlink();
   scheduleAct();
   checkDoze();
-  // 待机变体（收刀守候 / 伸懒腰）不是状态切换触发的，得自己轮询
+  // 待机变体（收刀守候 / 坐下 / 回头）不是状态切换触发的，得自己轮询
   clearInterval(idleVarTimer);
   idleVarTimer = setInterval(() => {
     if (state === 'idle' && !document.hidden) applyPose();
   }, 1200);
+
+  // 工作喘息同理：只在工作态里跑，一秒看一眼到点没有
+  clearInterval(fatigueTick);
+  fatigueTick = setInterval(() => {
+    if (state !== 'running' || document.hidden || dozing) return;
+    if (!fatigueBusy && fatigueAt && Date.now() >= fatigueAt) playFatigue();
+  }, 1000);
 
   document.addEventListener('mousemove', (event) => {
     setLook(event.clientX, event.clientY);
@@ -1149,8 +1233,13 @@ if (nativeShell) {
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
-// 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘
+// 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘；传 'auto' 交还状态机
 window.setPetPose = (pose, ms = 6000) => {
+  if (pose === 'auto') {
+    poseHold = null;
+    applyPose();
+    return root.dataset.pose;
+  }
   holdPose(pose, ms);
   applyPose();
   return root.dataset.pose;
@@ -1163,9 +1252,8 @@ window.setPetConfig = (config = {}) => {
   if (config.motion) applyMotion(config.motion);
   if (config.skin) root.dataset.skin = config.skin;
 };
-window.setPetSkin = (skin) => {
-  if (skin) root.dataset.skin = skin;
-};
+// 自测/演示：立刻来一次"停下来喘口气"，默认 4.2 秒
+window.petFatigue = (ms = 4200, pose) => playFatigue(Number(ms) || 4200, true, pose);
 window.setPetDozing = (on) => {
   if (on) {
     if (state === 'idle') doze();
@@ -1183,6 +1271,18 @@ window.setPetTime = (hour) => startTime(Number(hour));
 window.setPetPats = (value) => {
   pats = Math.max(0, Number(value) || 0);
   applyBond();
+};
+// 配饰显隐：'flower' / 'crown' 戴上或摘下（on 传 false），'none' 全部摘下
+window.setPetAccessory = (name, on = true) => {
+  const map = { flower: 'has-flower', crown: 'has-crown' };
+  if (name === 'none') {
+    accWorn = {};
+  } else if (map[name]) {
+    if (on) accWorn[map[name]] = 1;
+    else delete accWorn[map[name]];
+  }
+  applyBond();
+  return Object.keys(accWorn);
 };
 
 /* demo 控制台：用 postMessage，跨域 iframe（含 file://）也能驱动 */
@@ -1226,12 +1326,22 @@ window.addEventListener('message', (event) => {
     blinkOnce();
   }
 
+  // 工作喘息：demo 里点一下就能看，不必等两分钟
+  if (data.fatigue) {
+    playFatigue(Number(data.fatigueMs) || 4200, true, data.fatiguePose);
+  }
+
   if (data.pat) {
     pat(data.patZone || 'face');
   }
 
   if (data.mood) {
     window.setPetMood(data.mood, data.moodMs || (data.mood === 'neutral' ? 0 : 8000));
+  }
+
+  // 配饰：'' / 'none' 全摘，'flower' / 'crown' 戴上
+  if (data.acc !== undefined) {
+    window.setPetAccessory(data.acc === '' ? 'none' : data.acc, data.accOn !== false);
   }
 
   if (data.time) {
@@ -1247,6 +1357,17 @@ window.addEventListener('message', (event) => {
     root.dataset.combo = String(data.combo);
     if (Number(data.combo) >= 3 && data.state === 'success') {
       fx.setMode('confetti');
+    }
+  }
+
+  // 姿态钉住：demo 页里逐个看剑客的 13 张立绘，不用等真实时机
+  if (data.pose) {
+    if (data.pose === 'auto') {
+      poseHold = null;
+      applyPose();
+    } else {
+      holdState = true;
+      window.setPetPose(data.pose, data.poseMs || 60000);
     }
   }
 });

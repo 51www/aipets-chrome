@@ -15,11 +15,12 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe', 'drink', 'gaze', 'leave'];
 
-  // 这两张是"跑累了停下来"的专用立绘：画面本身已经弯腰/抬手，
-  // 再叠形变的前俯就会歪，而且眼睛在低头的脸上，眨眼会把脸抹花，所以关掉眨眼。
-  const NO_BLINK = new Set(['pant', 'wipe']);
+  // 这几张不是"按状态站着"，而是专用动作立绘：画面本身已经摆好姿势，
+  // 眨眼要画在眼睛上（低头/侧脸/闭眼时会对不齐），所以一并关掉；
+  // 动作只演两三秒，没有眨眼也看不出来。
+  const NO_BLINK = new Set(['pant', 'wipe', 'drink', 'gaze', 'leave']);
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   // head：头部衰减（1 = 全幅）。头离腰支点最远，幅度一大整颗头会横着滑，
@@ -46,7 +47,13 @@
     // 弯腰喘气：画里已经俯身了，形变只留急促的胸腹起伏，几乎不晃
     pant: { amp: 0.34, speed: 0.5, breath: 1.9, head: 0.85 },
     // 抬手擦汗：站得直一点，呼吸稍微收着
-    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 }
+    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 },
+    // 端杯喝水：站定小口抿，只有胸腹的慢呼吸和一点点手部起伏
+    drink: { amp: 0.55, speed: 0.7, breath: 1.35, head: 0.82 },
+    // 搭手远眺：头已经转向左侧，头别跟着晃，留一点呼吸和身体重心
+    gaze: { amp: 0.5, speed: 0.8, breath: 1.1, head: 0.55 },
+    // 拎包下班：身体侧转、要动的样子，幅度稍大但别甩起来
+    leave: { amp: 0.8, speed: 0.95, breath: 1.05, head: 0.7 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）

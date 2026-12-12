@@ -1320,14 +1320,18 @@ function showToolToast(text, ms = 8000) {
 /* 生活动作：喝水、看远处、起身、下班这些一次性小动作。
    工具只发名字，宠物自己挑姿态和道具；一次只演一个，高优先级可以打断低优先级。 */
 const TOOL_ACTION_DEFS = {
-  drink: { pose: 'wave', act: 'lick', prop: 'cup', priority: 30, ms: 3000 },
-  gaze: { pose: 'lookback', act: 'glance', prop: 'window', priority: 50, ms: 3600 },
+  // 动作都有对应立绘：端杯喝水 / 搭手远眺 / 拎包下班。
+  // 手里已经拿着的（杯子、包）不再叠浮动小道具，免得一份动作两套图。
+  drink: { pose: 'drink', act: '', prop: '', priority: 30, ms: 3200 },
+  gaze: { pose: 'gaze', act: '', prop: 'window', priority: 50, ms: 3600 },
   stand: { pose: 'sheath', act: 'stretch', prop: '', priority: 40, ms: 2600 },
-  leave: { pose: 'wave', act: 'glance', prop: 'bag', priority: 20, ms: 3000 },
+  leave: { pose: 'leave', act: '', prop: '', priority: 20, ms: 3200 },
   sleepy: { pose: 'doze', act: 'yawn', prop: 'lamp', priority: 10, ms: 3600 }
 };
 
 let lastToolActionAt = 0;
+// demo 里点按钮时补一句提示语（真实提醒的文案由工具发过来）
+const LIFE_ACTION_TEXT = { drink: '喝口水…', gaze: '望望远处…', leave: '收工啦', stand: '起来活动下', sleepy: '困了…' };
 let toolActionBusy = false;
 let toolActionPriority = 0;
 let toolActionTimer = null;
@@ -1422,6 +1426,12 @@ window.setToolHud = (hud = {}) => {
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
+// 自测用：直接演一次生活动作（drink / gaze / leave），不用等提醒
+window.petLife = (name) => {
+  if (!TOOL_ACTION_DEFS[name]) return false;
+  window.setToolHud({ action: { name, at: Date.now(), text: LIFE_ACTION_TEXT[name] || '' } });
+  return true;
+};
 // 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘；传 'auto' 交还状态机
 window.setPetPose = (pose, ms = 6000) => {
   if (pose === 'auto') {
@@ -1518,6 +1528,11 @@ window.addEventListener('message', (event) => {
   // 工作喘息：demo 里点一下就能看，不必等两分钟
   if (data.fatigue) {
     playFatigue(Number(data.fatigueMs) || 4200, true, data.fatiguePose);
+  }
+
+  // 生活动作：demo 里点一下直接演喝水 / 远眺 / 收工
+  if (data.life) {
+    window.petLife(data.life);
   }
 
   if (data.pat) {

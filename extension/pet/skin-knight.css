@@ -184,7 +184,11 @@ body[data-pose="draw"] .rig-knight .ka-pose[data-pose="draw"],
 body[data-pose="sheath"] .rig-knight .ka-pose[data-pose="sheath"],
 body[data-pose="sit"] .rig-knight .ka-pose[data-pose="sit"],
 body[data-pose="crouch"] .rig-knight .ka-pose[data-pose="crouch"],
-body[data-pose="lookback"] .rig-knight .ka-pose[data-pose="lookback"] {
+body[data-pose="lookback"] .rig-knight .ka-pose[data-pose="lookback"],
+/* 生活动作：端杯喝水 / 搭手远眺 / 拎包下班 */
+body[data-pose="drink"] .rig-knight .ka-pose[data-pose="drink"],
+body[data-pose="gaze"] .rig-knight .ka-pose[data-pose="gaze"],
+body[data-pose="leave"] .rig-knight .ka-pose[data-pose="leave"] {
   opacity: 1;
 }
 

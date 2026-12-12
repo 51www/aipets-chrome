@@ -134,6 +134,12 @@
           <button id="btnWipe">擦把汗</button>
           <button id="btnFatigueLong">喘久一点</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnDrink">喝水</button>
+          <button id="btnGaze">远眺</button>
+          <button id="btnLeave">收工</button>
+        </div>
+        <p class="note">「喝水 / 远眺 / 收工」是生活提醒（喝水、护眼、下班）触发时演的动作，各有一张专属立绘：端杯抿一口、搭手望远处、拎着包准备走，和提醒文字是一套。</p>
         <p class="note">「喘口气」是工作状态里每 55~95 秒自动插一次的中间动作：先是弯腰撑膝大口喘气，下一次换成抬手擦汗，两张立绘轮着来，每段 4 秒左右，结束交叉淡回跑动。这几个按钮只是手动触发一次，方便看细节。</p>
         <p class="note" id="patCount">还没摸过头，亲密度：陌生</p>
         <p class="note">安静档只保留呼吸和眨眼。待机久了会自动睡着（45~150 秒），鼠标在宠物附近动一下就会惊醒。</p>
@@ -324,6 +330,10 @@
     });
     document.querySelector('#btnDoze').addEventListener('click', () => post({ doze: true }));
     document.querySelector('#btnWake').addEventListener('click', () => post({ doze: false }));
+    ['drink', 'gaze', 'leave'].forEach((name) => {
+      const btn = document.querySelector(`#btn${name[0].toUpperCase()}${name.slice(1)}`);
+      btn?.addEventListener('click', () => post({ life: name }));
+    });
 
     /* 配饰：手动戴上 / 摘下 */
     document.querySelectorAll('#accs [data-acc]').forEach((button) => {

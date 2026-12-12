@@ -69,27 +69,6 @@ body[data-skin="knight"] .pet-header {
   pointer-events: none;
 }
 
-/* 原画里的光环抠图时被磨掉了，这里用描边环补回来，能跟着状态呼吸 */
-.rig-knight .k-halo {
-  position: absolute;
-  left: 50%;
-  top: 0.8%;
-  width: 15.5%;
-  height: 4.4%;
-  border-radius: 50%;
-  border: calc(var(--pet-size) * 0.0062) solid rgb(var(--k-halo) / 0.92);
-  box-shadow: 0 0 0.05em rgb(var(--k-halo-2) / 0.9), 0 0 calc(var(--pet-size) * 0.03) rgb(var(--k-halo-3) / 0.75);
-  transform: translateX(-50%) rotate(-6deg);
-  opacity: 0.82;
-  animation: ka-halo 4.4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes ka-halo {
-  0%, 100% { opacity: 0.7; transform: translateX(-50%) translateY(0) rotate(-6deg); }
-  50% { opacity: 0.95; transform: translateX(-50%) translateY(-3%) rotate(-6deg); }
-}
-
 /* ---------- 汗珠：工作久了站住喘气的那几秒 ---------- */
 
 .rig-knight .k-sweat {
@@ -330,11 +309,6 @@ body[data-skin="knight"][data-state="success"] .ka-stage {
   animation: ka-cheer 1.5s ease-in-out infinite;
 }
 
-body[data-skin="knight"][data-state="success"] .k-halo {
-  opacity: 1;
-  animation: ka-halo 1.3s ease-in-out infinite;
-}
-
 body[data-skin="knight"][data-state="success"] .k-shadow {
   opacity: 0.55;
 }
@@ -345,19 +319,10 @@ body[data-skin="knight"][data-state="error"] .ka-stage {
   animation: ka-sag 0.6s ease forwards;
 }
 
-body[data-skin="knight"][data-state="error"] .k-halo {
-  opacity: 0.35;
-  filter: grayscale(0.5) drop-shadow(0 0 3px rgb(var(--k-ash) / 0.4));
-}
-
 /* ---------- 打瞌睡 ---------- */
 
 body[data-skin="knight"][data-dozing="1"] .ka-stage {
   animation: ka-doze 5.4s ease-in-out infinite;
-}
-
-body[data-skin="knight"][data-dozing="1"] .k-halo {
-  opacity: 0.4;
 }
 
 /* ---------- 情绪层：只调色不换姿态，换姿势留给状态机 ---------- */
@@ -495,12 +460,6 @@ body[data-skin="knight"].is-patted .ka-stage {
   transform: translateY(0.5%) scaleY(0.993);
 }
 
-body[data-skin="knight"].is-patted .k-halo {
-  opacity: 1;
-  box-shadow: 0 0 0.05em rgb(var(--k-halo-2) / 1),
-    0 0 calc(var(--pet-size) * 0.045) rgb(var(--k-halo-3) / 0.95);
-}
-
 /* ---------- 亲密度：5 / 20 / 50 次，脚下光圈与光环逐级变亮 ---------- */
 
 .rig-knight .k-shadow::after {
@@ -531,17 +490,6 @@ body[data-skin="knight"][data-bond="3"] .k-shadow::after {
 @keyframes k-bond-breathe {
   0%, 100% { opacity: 0.8; }
   50% { opacity: 1; }
-}
-
-body[data-skin="knight"][data-bond="2"] .k-halo {
-  opacity: 0.95;
-}
-
-body[data-skin="knight"][data-bond="3"] .k-halo {
-  opacity: 1;
-  border-width: calc(var(--pet-size) * 0.0074);
-  box-shadow: 0 0 0.06em rgb(var(--k-halo-2) / 1),
-    0 0 calc(var(--pet-size) * 0.05) rgb(var(--k-halo-3) / 0.85);
 }
 
 /* ---------- 任务道具：锚点由 rig-warp 按当前姿态的头顶位置算出 ---------- */

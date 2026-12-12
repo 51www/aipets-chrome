@@ -186,7 +186,6 @@
 
   const canvas = document.querySelector('.rig-knight .ka-canvas');
   const stage = document.querySelector('.rig-knight .ka-stage');
-  const halo = document.querySelector('.rig-knight .k-halo');
   if (!canvas || !stage) return;
 
   const imgs = {};
@@ -351,7 +350,7 @@
       if (!tex[pose] && gl) {
         uploadPose(pose);
         if (pose === curPose) document.body.dataset.warp = 'on';
-        updateHaloPlacement(pose);
+        updateHeadPlacement(pose);
         updatePropAnchor(pose);
       }
     }, { once: true });
@@ -397,32 +396,12 @@
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
 
-    // 光环是 CSS 画的、不在这张位图里，得跟着头一起走，否则头一动就脱开
-    if (halo) {
-      const tt = ((now - t0) / 1000) * speed;
-      const a = amp * motion;
-      const b = breath * motion;
-      const bend = Math.sin(tt * 0.86) * 0.048 * a;
-      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a * head;
-      const ex = evNow[0] * a;
-      const ey = evNow[1] * a * head;
-      const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b * head
-        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 * head + ey * 0.55;
-      const petH = canvas.clientHeight || 400;
-      halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
-    }
   }
 
-  function updateHaloPlacement(pose) {
-    if (!halo) return;
+  // 换姿态后按新立绘重新量发顶，用来校正眼睛位置（光环已移除，只剩这一步）
+  function updateHeadPlacement(pose) {
     const t = measureHead(pose);
     if (t == null) return;
-    // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
-    halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
-    // 头本身偏离中轴的姿态（比如弯腰喘气），光环要跟着横移，否则会飘在空处
-    const hx = measureHeadCx(pose);
-    if (hx != null) halo.style.left = `${(50 + (hx - CX) * (W / H) * 100).toFixed(2)}%`;
     if (gl) updateEye(t, pose);
   }
 
@@ -530,7 +509,7 @@
 
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');
-    updateHaloPlacement(pose);
+    updateHeadPlacement(pose);
     updatePropAnchor(pose);
     if (pose === curPose) {
       start();

@@ -2590,6 +2590,104 @@ body.has-crown .halo {
   display: none;
 }
 
+/* ---------- 生活动作小道具 ---------- */
+
+.life-prop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.life-prop-icon {
+  position: absolute;
+  filter: drop-shadow(0 4px 8px rgba(58, 82, 116, 0.18));
+  opacity: 0;
+  overflow: visible;
+  transform: translateY(calc(4px * var(--pet-k))) scale(0.82);
+  transform-origin: 50% 80%;
+  transition: opacity 0.22s ease, transform 0.24s var(--ease-soft);
+}
+
+.life-prop-icon .life-prop-fill {
+  fill: rgba(255, 250, 242, 0.98);
+  stroke: rgba(74, 92, 120, 0.86);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.life-prop-icon .life-prop-line {
+  fill: none;
+  stroke: rgba(74, 92, 120, 0.86);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.life-prop-icon .life-prop-steam {
+  fill: none;
+  stroke: rgba(126, 178, 196, 0.78);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.life-prop-icon .life-prop-sun {
+  fill: #ffd27a;
+  stroke: rgba(214, 158, 57, 0.5);
+  stroke-width: 1;
+}
+
+.life-prop-cup {
+  right: 10%;
+  bottom: 21%;
+  width: calc(43px * var(--pet-k));
+}
+
+.life-prop-window {
+  right: 5%;
+  top: 15%;
+  width: calc(54px * var(--pet-k));
+  filter: drop-shadow(0 4px 8px rgba(58, 82, 116, 0.22));
+}
+
+.life-prop-bag {
+  right: 7%;
+  bottom: 17%;
+  width: calc(46px * var(--pet-k));
+}
+
+.life-prop-lamp {
+  right: 8%;
+  top: 8%;
+  width: calc(48px * var(--pet-k));
+}
+
+body[data-life-prop="cup"] .life-prop-cup,
+body[data-life-prop="window"] .life-prop-window,
+body[data-life-prop="bag"] .life-prop-bag,
+body[data-life-prop="lamp"] .life-prop-lamp {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  animation: life-prop-float 2.8s ease-in-out infinite;
+}
+
+body[data-life-prop="cup"] .life-prop-steam {
+  opacity: 1;
+  animation: life-steam 1.8s ease-in-out infinite;
+}
+
+@keyframes life-prop-float {
+  0%, 100% { transform: translateY(0) rotate(-1deg) scale(1); }
+  50% { transform: translateY(calc(-2.4px * var(--pet-k))) rotate(1.5deg) scale(1); }
+}
+
+@keyframes life-steam {
+  0% { opacity: 0; transform: translateY(2px); }
+  35% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+
 body[data-float="1"] .tool-pill {
   bottom: calc(2px * var(--pet-k));
 }

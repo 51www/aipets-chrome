@@ -14,6 +14,7 @@ let adapters = {
 let hudBuilder = null;
 let lastHud = null;
 let toast = null;
+let action = null;
 const listeners = new Map();
 
 export function setToolAdapters(next = {}) {
@@ -124,6 +125,31 @@ export function clearToast() {
   toast = null;
 }
 
+/* 一次性生活动作：和 pill / mood / toast 并列，宠物页自己决定怎么演。
+   action 只负责"现在做一个动作"，不占常驻 HUD，也不参与工具状态机。 */
+export function setAction(name, options = {}) {
+  const value = String(name || '').trim();
+  if (!value) {
+    action = null;
+    refreshHud();
+    return;
+  }
+  const ms = Math.min(15000, Math.max(800, Math.round(Number(options.ms) || 3200)));
+  action = {
+    name: value,
+    at: Date.now(),
+    ms,
+    prop: String(options.prop || value),
+    text: String(options.text || '').trim()
+  };
+  refreshHud();
+}
+
+export function clearAction() {
+  action = null;
+  refreshHud();
+}
+
 export async function refreshHud() {
   if (!hudBuilder) return;
   let parts = {};
@@ -134,10 +160,12 @@ export async function refreshHud() {
   }
 
   const fresh = toast && Date.now() - toast.at < (toast.ms || 7000) ? toast : null;
+  const freshAction = action && Date.now() - action.at < action.ms ? action : null;
   const hud = {
     pill: parts.pill || null,
     mood: parts.mood || null,
     toast: fresh ? { text: fresh.text, at: fresh.at, endsAt: fresh.at + (fresh.ms || 7000) } : null,
+    action: freshAction,
     at: Date.now()
   };
 
@@ -148,7 +176,9 @@ export async function refreshHud() {
     && JSON.stringify(prev.pill) === JSON.stringify(hud.pill)
     && JSON.stringify(prev.mood) === JSON.stringify(hud.mood)
     && (prev.toast?.text || '') === (hud.toast?.text || '')
-    && (prev.toast?.at || 0) === (hud.toast?.at || 0);
+    && (prev.toast?.at || 0) === (hud.toast?.at || 0)
+    && (prev.action?.name || '') === (hud.action?.name || '')
+    && (prev.action?.at || 0) === (hud.action?.at || 0);
   lastHud = hud;
   if (!same) adapters.sendHud(hud);
 }

@@ -9,6 +9,7 @@ import {
   patchToolState,
   refreshHud,
   scheduleAlarm,
+  setAction,
   setToast,
   todayKey,
   toolNotify
@@ -133,7 +134,10 @@ async function evaluate() {
       };
 
       // 00:30 之后只留困倦氛围，不再弹气泡
-      if (level >= 1 && level < 3) setToast(TOASTS[level], 9000);
+      if (level >= 1 && level < 3) {
+        setToast(TOASTS[level], 9000);
+        setAction('sleepy', { ms: 3600 });
+      }
 
       if (
         level >= 2

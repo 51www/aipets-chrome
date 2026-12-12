@@ -14,6 +14,7 @@ import {
   refreshHud,
   scheduleAlarm,
   scheduleEvery,
+  setAction,
   setToast,
   todayKey,
   toolNotify,
@@ -103,8 +104,10 @@ async function beginStep(kind, ms, snapshot) {
   await save({ step: kind, stepEndsAt: endsAt, stepDurationMs: ms, endsAt: snapshot.endsAt });
   if (kind === 'eye') {
     setToast('看远处 20 秒', 6000);
+    setAction('gaze', { ms: 4200 });
   } else if (kind === 'stand') {
     setToast('起来走两步', 8000);
+    setAction('stand', { ms: 3000 });
     toolSound('waiting');
   }
   await refreshHud();

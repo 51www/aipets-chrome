@@ -10,6 +10,7 @@ import {
   patchToolState,
   refreshHud,
   scheduleAlarm,
+  setAction,
   setToast,
   todayKey,
   toolNotify
@@ -131,6 +132,7 @@ async function evaluate() {
       action: 'start'
     });
     setToast('该下班了，收个尾吧', 9000);
+    setAction('leave', { ms: 3500 });
     await save({ level: 1, dateKey: key, notifiedDate: key });
   }
 
@@ -144,6 +146,7 @@ export async function startRitual() {
   const ritualEndsAt = Date.now() + cfg.ritualMin * 60000;
   await save({ level: 1, ritualEndsAt, dateKey: todayKey() });
   setToast('保存 → 写明天第一件事 → 关编辑器 → 收桌面', 12000);
+  setAction('leave', { ms: 4000 });
   await refreshHud();
   scheduleAlarm(ALARM_CHECK, ritualEndsAt);
   return { ok: true, ritualEndsAt };
@@ -153,6 +156,7 @@ export async function complete() {
   const key = todayKey();
   await save({ doneDate: key, ritualEndsAt: 0, level: 0, notifiedDate: key });
   setToast('下班了，明天见', 5000);
+  setAction('leave', { ms: 3000 });
   await refreshHud();
   return { ok: true };
 }

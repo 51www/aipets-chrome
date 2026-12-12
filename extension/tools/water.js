@@ -10,6 +10,7 @@ import {
   patchToolState,
   refreshHud,
   scheduleAlarm,
+  setAction,
   setToast,
   todayKey,
   toolNotify
@@ -120,6 +121,7 @@ export async function prompt() {
     ? `今天已经 ${current.countToday} 杯，再喝一口也不错`
     : `喝口水 · 今天 ${current.countToday}/${cfg.goal} 杯`;
   setToast(text, 9000);
+  setAction('drink', { ms: 3200 });
   if (cfg.notify) {
     toolNotify({
       id: `${ID}-${Date.now()}`,
@@ -141,6 +143,7 @@ export async function drink() {
   const countToday = current.countToday + 1;
   await save({ countToday, dateKey: todayKey(), lastPromptAt: Date.now() });
   setToast(`第 ${countToday} 杯，记下了`, 3500);
+  setAction('drink', { ms: 2600 });
   await refreshHud();
   await scheduleNext();
   return { ok: true, countToday, goal: cfg.goal };

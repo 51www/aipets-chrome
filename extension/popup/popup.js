@@ -628,7 +628,7 @@ function updateToolStatus() {
   }
 
   const micro = runtime.microbreak;
-  if (micro?.step === 'eye') {
+  if (micro?.step === 'eye' && micro.stepEndsAt > Date.now()) {
     const node = elements.toolList?.querySelector('[data-tool-status="microbreak"]');
     if (node) node.textContent = `远眺 ${toolClockText(micro.stepEndsAt - Date.now())} · 看向 6 米外`;
   }

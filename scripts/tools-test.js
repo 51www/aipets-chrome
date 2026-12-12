@@ -11,6 +11,7 @@ function reset() {
   alarms.clear();
   notifications.length = 0;
   hudLog = [];
+  runtime?.clearAction?.();
 }
 
 global.chrome = {
@@ -56,6 +57,7 @@ const water = await import('../extension/tools/water.js');
 const stretch = await import('../extension/tools/stretch.js');
 const shutdown = await import('../extension/tools/shutdown.js');
 
+runtime.setHudBuilder(async () => ({}));
 runtime.setToolAdapters({
   sendHud(hud) {
     hudLog.push(hud);
@@ -68,6 +70,14 @@ runtime.setToolAdapters({
 });
 
 const results = [];
+function lastActionName() {
+  for (let i = hudLog.length - 1; i >= 0; i -= 1) {
+    const name = hudLog[i]?.action?.name;
+    if (name) return name;
+  }
+  return '';
+}
+
 function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`);
@@ -106,6 +116,7 @@ async function testPomodoro() {
 
   let hud = await pomodoro.hud();
   check('远眺期间 HUD 显示远眺', hud?.pill?.kind === 'eye', hud?.pill?.label || '无');
+  check('番茄远眺触发看远处动作', lastActionName() === 'gaze', lastActionName());
 
   // 远眺结束 → 起身
   await runtime.patchToolState('pomodoro', { stepEndsAt: Date.now() - 10 });
@@ -114,6 +125,7 @@ async function testPomodoro() {
   check('远眺结束切到起身', stand.step === 'stand');
   hud = await pomodoro.hud();
   check('起身期间 HUD 显示起身', hud?.pill?.kind === 'stand');
+  check('番茄起身触发站起来动作', lastActionName() === 'stand', lastActionName());
 
   // 起身结束 → 自由休息
   await runtime.patchToolState('pomodoro', { stepEndsAt: Date.now() - 10 });
@@ -150,6 +162,12 @@ async function testMicrobreakLinked() {
   const hud = await microbreak.hud();
   check('微休息 HUD 接管药丸', hud?.pill?.kind === 'eye');
 
+  await runtime.patchToolState('microbreak', { stepEndsAt: Date.now() - 1000 });
+  const staleHud = await microbreak.hud();
+  check('过期的远眺 HUD 不再显示', staleHud === null);
+  const settled = await runtime.getToolState('microbreak');
+  check('过期的远眺状态会被收掉', settled.step === '');
+
   // 番茄结束时微休息应该让路
   await runtime.patchToolState('pomodoro', { endsAt: Date.now() - 1000 });
   await pomodoro.reconcile();
@@ -176,6 +194,7 @@ async function testNightwrap() {
   check('夜间提醒已排下一次检查', alarms.has('tool:night:check'));
   const hud = await nightwrap.hud();
   check('夜间提醒带上困倦情绪', hud?.mood?.name === 'sleepy');
+  check('夜间提醒触发困倦动作', lastActionName() === 'sleepy', lastActionName());
 
   // 不活跃时不再打扰
   await runtime.patchToolState('nightwrap', { lastActiveAt: Date.now() - 3 * 60 * 60 * 1000, level: 0 });
@@ -232,6 +251,7 @@ async function testWater() {
   });
   await runtime.patchToolState('water', { dateKey: runtime.todayKey(), countToday: 0 });
   await water.prompt();
+  check('喝水提醒触发端杯动作', lastActionName() === 'drink', lastActionName());
   let st = await runtime.getToolState('water');
   check('喝水提醒排了下一次', st.nextAt > Date.now());
   await water.drink();
@@ -254,6 +274,7 @@ async function testStretch() {
     shutdown: { enabled: false }
   });
   await stretch.start();
+  check('拉伸触发起身动作', lastActionName() === 'stand', lastActionName());
   let st = await runtime.getToolState('stretch');
   check('拉伸进入 stretch 状态', st.step === 'stretch');
   check('拉伸有结束闹钟', alarms.has('tool:stretch:step'));
@@ -280,6 +301,7 @@ async function testShutdown() {
   const result = await shutdown.commands.check();
   check('下班时间到会提醒', result.ok === true);
   check('下班发了通知', notifications.some((item) => item.title === '该下班了'));
+  check('下班提醒触发收包动作', lastActionName() === 'leave', lastActionName());
   await shutdown.commands.start();
   let st = await runtime.getToolState('shutdown');
   check('下班进入收尾倒计时', st.ritualEndsAt > Date.now());

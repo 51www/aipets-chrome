@@ -10,6 +10,7 @@ import {
   patchToolState,
   refreshHud,
   scheduleAlarm,
+  setAction,
   setToast,
   todayKey
 } from './runtime.js';
@@ -104,6 +105,7 @@ async function beginEye() {
   clearStepTimer();
   await save({ step: 'eye', stepEndsAt: endsAt, stepDurationMs: ms });
   setToast(`看远处 ${cfg.eyeSec} 秒`, 6000);
+  setAction('gaze', { ms: 4200 });
   await refreshHud();
   stepTimer = setTimeout(() => {
     endEye().catch(() => {});
@@ -171,9 +173,13 @@ export async function onAlarm(slot) {
 }
 
 export async function hud() {
-  const current = await state();
+  let current = await state();
   if (!current.step) return null;
-  if (!current.stepEndsAt || current.stepEndsAt <= Date.now()) return null;
+  if (!current.stepEndsAt || current.stepEndsAt <= Date.now()) {
+    // Service Worker 被回收时 setTimeout 可能没跑，这里顺手把过期状态收掉
+    if (current.step === 'eye') await endEye();
+    return null;
+  }
   return {
     pill: {
       kind: 'eye',
@@ -186,7 +192,11 @@ export async function hud() {
 
 export async function describe() {
   const cfg = await config();
-  const current = await state();
+  let current = await state();
+  if (current.step === 'eye' && current.stepEndsAt && current.stepEndsAt <= Date.now()) {
+    await endEye();
+    current = await state();
+  }
   const pomo = await pomodoroState();
   const base = {
     id: ID,

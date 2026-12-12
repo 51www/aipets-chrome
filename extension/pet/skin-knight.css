@@ -545,3 +545,18 @@ body[data-skin="knight"][data-bond="3"] .k-halo {
 body[data-skin="knight"] .rig-hud .props .prop {
   transform: translate(var(--prop-x, 26px), var(--prop-y, 20px));
 }
+/* ---------- 悬浮模式：皮肤自带的面板底色必须让位，否则会出现灰底方块 ---------- */
+
+body[data-float="1"],
+body[data-float="1"][data-skin="knight"] {
+  background: transparent;
+}
+
+body[data-float="1"] .pet-window,
+body[data-float="1"][data-skin="knight"] .pet-window {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}

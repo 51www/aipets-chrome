@@ -1317,6 +1317,73 @@ function showToolToast(text, ms = 8000) {
   }, Math.max(800, Math.min(ms, 12000)));
 }
 
+/* 生活动作：喝水、看远处、起身、下班这些一次性小动作。
+   工具只发名字，宠物自己挑姿态和道具；一次只演一个，高优先级可以打断低优先级。 */
+const TOOL_ACTION_DEFS = {
+  drink: { pose: 'wave', act: 'lick', prop: 'cup', priority: 30, ms: 3000 },
+  gaze: { pose: 'lookback', act: 'glance', prop: 'window', priority: 50, ms: 3600 },
+  stand: { pose: 'sheath', act: 'stretch', prop: '', priority: 40, ms: 2600 },
+  leave: { pose: 'wave', act: 'glance', prop: 'bag', priority: 20, ms: 3000 },
+  sleepy: { pose: 'doze', act: 'yawn', prop: 'lamp', priority: 10, ms: 3600 }
+};
+
+let lastToolActionAt = 0;
+let toolActionBusy = false;
+let toolActionPriority = 0;
+let toolActionTimer = null;
+let toolActionSerial = 0;
+let pendingToolAction = null;
+
+function toolActionDef(name) {
+  return TOOL_ACTION_DEFS[name] || { pose: 'wave', act: 'glance', prop: '', priority: 10, ms: 2800 };
+}
+
+function startToolAction(action) {
+  const def = toolActionDef(action.name);
+  const ms = Math.max(1200, Math.min(6000, Number(action.ms) || def.ms));
+  const serial = ++toolActionSerial;
+
+  toolActionBusy = true;
+  toolActionPriority = def.priority;
+  // 睡着了也要被提醒叫醒：先退回待机，再演生活动作
+  if (dozing) wake('tool');
+  if (def.pose) {
+    holdPose(def.pose, ms);
+    applyPose();
+  }
+  if (def.act) playAct(def.act, ms);
+  if (def.prop) root.dataset.lifeProp = def.prop;
+  if (action.text) showToolToast(action.text, ms);
+
+  clearTimeout(toolActionTimer);
+  toolActionTimer = setTimeout(() => {
+    if (serial !== toolActionSerial) return;
+    toolActionBusy = false;
+    toolActionPriority = 0;
+    delete root.dataset.lifeProp;
+    applyPose();
+    if (pendingToolAction) {
+      const next = pendingToolAction;
+      pendingToolAction = null;
+      startToolAction(next);
+    }
+  }, ms + 120);
+}
+
+function playToolAction(action) {
+  if (!action?.name || document.hidden) return;
+  const at = Number(action.at) || 0;
+  if (at <= lastToolActionAt) return;
+  lastToolActionAt = at;
+
+  const def = toolActionDef(action.name);
+  if (toolActionBusy) {
+    if (def.priority >= toolActionPriority) pendingToolAction = action;
+    return;
+  }
+  startToolAction(action);
+}
+
 window.setToolHud = (hud = {}) => {
   toolHudState = hud || {};
 
@@ -1331,6 +1398,8 @@ window.setToolHud = (hud = {}) => {
     const ms = Math.max(1000, (hud.mood.endsAt || 0) - Date.now());
     setMood(hud.mood.name, ms, true);
   }
+
+  if (hud?.action) playToolAction(hud.action);
 
   const kind = hud?.pill?.kind || '';
   if (kind && kind !== lastToolKind) {

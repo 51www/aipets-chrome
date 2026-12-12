@@ -10,6 +10,7 @@ import {
   patchToolState,
   refreshHud,
   scheduleAlarm,
+  setAction,
   setToast,
   todayKey,
   toolNotify
@@ -109,6 +110,7 @@ export async function start() {
   const endsAt = Date.now() + ms;
   await save({ step: 'stretch', stepEndsAt: endsAt, stepDurationMs: ms });
   setToast('肩颈拉伸：下巴回收 → 肩胛后收 → 手腕伸展', 12000);
+  setAction('stand', { ms: Math.min(5000, ms) });
   toolNotify({
     id: `${ID}-${Date.now()}`,
     title: '拉一下肩颈',

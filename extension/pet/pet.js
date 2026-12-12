@@ -1155,6 +1155,7 @@ async function load() {
         prop: statusResponse.prop
       });
       if (connectionText) connectionText.textContent = statusResponse.connected ? '已连接' : '未连接';
+      if (statusResponse.hud) window.setToolHud(statusResponse.hud);
     }
   }
 
@@ -1206,6 +1207,10 @@ if (chromeApi) {
     if (message?.type === 'CONNECTION_CHANGED' && connectionText) {
       connectionText.textContent = message.connected ? '已连接' : '未连接';
     }
+
+    if (message?.type === 'TOOL_HUD') {
+      window.setToolHud(message.hud || {});
+    }
   });
 }
 
@@ -1239,6 +1244,111 @@ if (nativeShell) {
     dragging = false;
   });
 }
+
+/* ---------- 工具 HUD：番茄 / 远眺倒计时 + 一次性提示 ---------- */
+
+const toolPillEl = document.querySelector('#toolPill');
+const toolPillLabel = document.querySelector('#toolPillLabel');
+const toolPillTime = document.querySelector('#toolPillTime');
+const toolPillBar = document.querySelector('#toolPillBar');
+const toolToastEl = document.querySelector('#toolToast');
+
+let toolHudState = null;
+let toolHudTimer = null;
+let toolToastTimer = null;
+let lastToolKind = '';
+
+function toolClock(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function renderToolHud() {
+  const pill = toolHudState?.pill;
+  if (!toolPillEl || !pill) {
+    if (toolPillEl) toolPillEl.hidden = true;
+    return;
+  }
+
+  const now = Date.now();
+  let remain = 0;
+  if (pill.paused) {
+    remain = 0;
+  } else if (pill.endsAt) {
+    remain = pill.endsAt - now;
+  }
+
+  if (!pill.paused && pill.endsAt && remain < -4000) {
+    toolPillEl.hidden = true;
+    if (toolHudTimer) {
+      clearInterval(toolHudTimer);
+      toolHudTimer = null;
+    }
+    return;
+  }
+
+  toolPillEl.hidden = false;
+  toolPillEl.dataset.tone = pill.kind || 'focus';
+  if (toolPillLabel) toolPillLabel.textContent = pill.label || '';
+  if (toolPillTime) {
+    toolPillTime.textContent = pill.paused ? (pill.text || '已暂停') : toolClock(remain);
+  }
+
+  if (toolPillBar) {
+    let pct = 0;
+    if (pill.paused) {
+      pct = 0;
+    } else if (pill.durationMs > 0) {
+      pct = Math.min(100, Math.max(0, ((pill.durationMs - remain) / pill.durationMs) * 100));
+    }
+    toolPillBar.style.width = `${pct.toFixed(1)}%`;
+  }
+}
+
+function showToolToast(text, ms = 8000) {
+  if (!toolToastEl || !text) return;
+  toolToastEl.textContent = text;
+  toolToastEl.hidden = false;
+  clearTimeout(toolToastTimer);
+  toolToastTimer = setTimeout(() => {
+    if (toolToastEl) toolToastEl.hidden = true;
+  }, Math.max(800, Math.min(ms, 12000)));
+}
+
+window.setToolHud = (hud = {}) => {
+  toolHudState = hud || {};
+
+  if (hud?.toast?.text) {
+    // 桥里可能留着几分钟前的 toast，过期就不放了
+    const until = hud.toast.endsAt || (hud.toast.at || 0) + 8000;
+    const left = until - Date.now();
+    if (left > 0) showToolToast(hud.toast.text, left);
+  }
+
+  if (hud?.mood?.name) {
+    const ms = Math.max(1000, (hud.mood.endsAt || 0) - Date.now());
+    setMood(hud.mood.name, ms, true);
+  }
+
+  const kind = hud?.pill?.kind || '';
+  if (kind && kind !== lastToolKind) {
+    if (kind === 'eye') setMood('sleepy', Math.max(2000, (hud.pill.endsAt || 0) - Date.now()), true);
+    if (kind === 'stand') playAct('stretch', 1900);
+  }
+  lastToolKind = kind;
+
+  renderToolHud();
+
+  if (toolHudTimer) {
+    clearInterval(toolHudTimer);
+    toolHudTimer = null;
+  }
+  if (hud?.pill && !hud.pill.paused) {
+    toolHudTimer = setInterval(renderToolHud, 500);
+  }
+};
 
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;

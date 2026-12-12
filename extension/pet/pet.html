@@ -414,6 +414,14 @@
 
       <div id="sign" class="sign">待机中</div>
       <div id="sourceTag" class="source-tag" aria-live="polite"></div>
+
+      <!-- 工具 HUD：番茄 / 远眺倒计时，以及一次性的生活提醒 -->
+      <div class="tool-pill" id="toolPill" hidden>
+        <span class="tool-pill-label" id="toolPillLabel"></span>
+        <span class="tool-pill-time" id="toolPillTime"></span>
+        <i class="tool-pill-bar"><b id="toolPillBar"></b></i>
+      </div>
+      <div class="tool-toast" id="toolToast" hidden></div>
     </section>
   </main>
   <script src="rig-warp.js"></script>

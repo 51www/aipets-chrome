@@ -12,7 +12,8 @@
     "install:host": "node scripts/install-native-host.js",
     "uninstall:host": "node scripts/uninstall-native-host.js",
     "test:smoke": "node scripts/smoke-test.js",
-    "test:overlay": "node scripts/overlay-smoke-test.js"
+    "test:overlay": "node scripts/overlay-smoke-test.js",
+    "test:tools": "node scripts/tools-test.js"
   },
   "devDependencies": {
     "electron": "^45.6.1"

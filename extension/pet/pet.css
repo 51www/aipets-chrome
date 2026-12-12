@@ -2501,3 +2501,95 @@ body.has-crown .halo {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---------- 工具 HUD：番茄钟 / 远眺倒计时 ---------- */
+
+.tool-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(1px * var(--pet-k));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--pet-k));
+  min-width: calc(74px * var(--pet-k));
+  padding: calc(2px * var(--pet-k)) calc(8px * var(--pet-k)) calc(4px * var(--pet-k));
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 calc(2px * var(--pet-k)) calc(8px * var(--pet-k)) rgba(80, 60, 40, 0.2);
+  color: #6b5b4b;
+  font-size: calc(10px * var(--pet-k));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.tool-pill[hidden] {
+  display: none;
+}
+
+.tool-pill[data-tone="focus"] {
+  color: #5a4fd8;
+}
+
+.tool-pill[data-tone="eye"] {
+  color: #2f8a7c;
+}
+
+.tool-pill[data-tone="stand"],
+.tool-pill[data-tone="break"] {
+  color: #3f8f63;
+}
+
+.tool-pill-label {
+  font-weight: 600;
+}
+
+.tool-pill-bar {
+  position: absolute;
+  left: calc(8px * var(--pet-k));
+  right: calc(8px * var(--pet-k));
+  bottom: calc(1.5px * var(--pet-k));
+  height: calc(1.5px * var(--pet-k));
+  overflow: hidden;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.18;
+}
+
+.tool-pill-bar b {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: currentColor;
+  opacity: 1;
+  transition: width 0.4s linear;
+}
+
+.tool-toast {
+  position: absolute;
+  left: 50%;
+  top: calc(2px * var(--pet-k));
+  z-index: 7;
+  max-width: calc(180px * var(--pet-k));
+  padding: calc(4px * var(--pet-k)) calc(8px * var(--pet-k));
+  transform: translateX(-50%);
+  border-radius: calc(8px * var(--pet-k));
+  background: rgba(43, 38, 54, 0.9);
+  color: #fff;
+  font-size: calc(10px * var(--pet-k));
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.tool-toast[hidden] {
+  display: none;
+}
+
+body[data-float="1"] .tool-pill {
+  bottom: calc(2px * var(--pet-k));
+}

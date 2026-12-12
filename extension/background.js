@@ -14,6 +14,22 @@ import {
   stateLabel,
   trimHistory
 } from './shared.js';
+import {
+  getLastHud,
+  getToolState,
+  refreshHud,
+  setToast,
+  setToolAdapters
+} from './tools/runtime.js';
+import { touchActivity } from './tools/nightwrap.js';
+import {
+  getToolsSnapshot,
+  initTools,
+  onToolAlarm,
+  resumeTools,
+  runToolCommand,
+  updateToolConfig
+} from './tools/registry.js';
 
 const HOST_NAME = 'com.aipets.bridge';
 const ICONS = {
@@ -52,20 +68,131 @@ let intentionalDisconnect = false;
 let petOpen = false;
 let iconAlarmName = 'reset-icon';
 const notificationTasks = new Map();
+const toolNotifications = new Map();
 const connection = {
   connected: false,
   error: ''
 };
 
+/* 工具运行时只通过这几个口子往外说话，避免工具直接依赖 background */
+setToolAdapters({
+  sendHud(hud) {
+    broadcast('TOOL_HUD', { hud });
+    if (nativePort) {
+      try {
+        nativePort.postMessage({ type: 'TOOL_HUD', hud });
+      } catch {
+      }
+    }
+  },
+  notify(payload) {
+    getConfig()
+      .then((config) => {
+        if (config.toolDndUntil > Date.now() && payload?.urgent !== true) return null;
+        return createToolNotification(payload);
+      })
+      .catch(() => {});
+  },
+  sound(state) {
+    getConfig()
+      .then((config) => {
+        if (config.toolDndUntil > Date.now()) return null;
+        if (config.soundEnabled) return playSound(config.volume, state);
+        return null;
+      })
+      .catch(() => {});
+  },
+  refreshIndicators() {
+    getTasks()
+      .then((tasks) => refreshIndicators(tasks))
+      .catch(() => {});
+  }
+});
+
 chrome.alarms.create('bridge-reconnect', { periodInMinutes: 1 });
+
+function setupContextMenus() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: 'toggle-pomodoro',
+      title: '开始 / 暂停番茄钟',
+      contexts: ['action']
+    });
+    chrome.contextMenus.create({
+      id: 'rest-eyes',
+      title: '现在歇一会儿',
+      contexts: ['action']
+    });
+    chrome.contextMenus.create({
+      id: 'toggle-dnd',
+      title: '切换 1 小时免打扰',
+      contexts: ['action']
+    });
+    chrome.contextMenus.create({
+      id: 'toggle-pet',
+      title: '显示 / 收起宠物',
+      contexts: ['action']
+    });
+  });
+}
+
+async function togglePomodoro() {
+  const state = await getToolState('pomodoro', { status: 'idle' });
+  const command = state.status === 'focus' ? 'pause' : state.status === 'paused' ? 'resume' : 'start';
+  await runToolCommand('pomodoro', command);
+  await refreshHud();
+  await broadcast('TOOL_STATE_UPDATED', { tool: 'pomodoro' });
+}
+
+async function toggleDnd(minutes = 60) {
+  const config = await getConfig();
+  const next = config.toolDndUntil > Date.now() ? 0 : Date.now() + Math.max(1, Number(minutes) || 60) * 60000;
+  await setConfig({ toolDndUntil: next });
+  await broadcast('CONFIG_UPDATED', { toolDndUntil: next });
+  await setToast(next ? `免打扰 ${minutes} 分钟` : '免打扰已关闭', 3000);
+  return next;
+}
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === 'toggle-pomodoro') {
+    togglePomodoro().catch(() => {});
+  } else if (command === 'rest-eyes') {
+    runToolCommand('microbreak', 'rest-now').catch(() => {});
+  } else if (command === 'toggle-dnd') {
+    toggleDnd(60).catch(() => {});
+  }
+});
+
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === 'toggle-pomodoro') {
+    togglePomodoro().catch(() => {});
+  } else if (info.menuItemId === 'rest-eyes') {
+    runToolCommand('microbreak', 'rest-now').catch(() => {});
+  } else if (info.menuItemId === 'toggle-dnd') {
+    toggleDnd(60).catch(() => {});
+  } else if (info.menuItemId === 'toggle-pet') {
+    (petOpen ? closePet() : openPet()).catch(() => {});
+  }
+});
+
+chrome.idle.setDetectionInterval(60);
+chrome.idle.onStateChanged.addListener((state) => {
+  if (state !== 'active') return;
+  touchActivity().catch(() => {});
+  resumeTools().catch(() => {});
+});
 
 chrome.runtime.onInstalled.addListener(async () => {
   const stored = await chrome.storage.local.get({ config: DEFAULT_CONFIG });
   await chrome.storage.local.set({ config: normalizeConfig(stored.config), tasks: {}, history: [] });
+  setupContextMenus();
+  await initTools();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   chrome.alarms.create('bridge-reconnect', { periodInMinutes: 1 });
+  setupContextMenus();
+  await initTools();
   const config = await getConfig();
   if (config.bridgeEnabled) {
     await connectBridge();
@@ -84,16 +211,37 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     const tasks = await getTasks();
     await setActionIcon(dominantState(tasks));
   }
+
+  await onToolAlarm(alarm.name);
 });
 
 chrome.notifications.onClicked.addListener((notificationId) => {
+  if (toolNotifications.has(notificationId)) {
+    toolNotifications.delete(notificationId);
+    chrome.notifications.clear(notificationId);
+    return;
+  }
   openHistory(notificationTasks.get(notificationId));
 });
 
 chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
+  const toolAction = toolNotifications.get(notificationId);
+  if (toolAction) {
+    toolNotifications.delete(notificationId);
+    chrome.notifications.clear(notificationId);
+    const command = toolAction.commands?.[buttonIndex] || (buttonIndex === 0 ? toolAction.action : null);
+    if (command) {
+      runToolCommand(toolAction.tool, command).then(() => refreshHud()).catch(() => {});
+    }
+    return;
+  }
   if (buttonIndex === 0) {
     openHistory(notificationTasks.get(notificationId));
   }
+});
+
+chrome.windows.onFocusChanged.addListener(() => {
+  touchActivity().catch(() => {});
 });
 
 chrome.windows.onRemoved.addListener(async (windowId) => {
@@ -284,6 +432,12 @@ async function handleNativeMessage(message) {
     case 'CONFIG':
       await saveBridgeConfig(message.config);
       await broadcast('CONFIG_UPDATED', message.config);
+      if (nativePort) {
+        try {
+          nativePort.postMessage({ type: 'TOOL_HUD', hud: getLastHud() || {} });
+        } catch {
+        }
+      }
       break;
     case 'TASK_EVENT':
       await handleTaskEvent(message.payload);
@@ -320,6 +474,7 @@ async function handleNativeMessage(message) {
 
 async function handleTaskEvent(input) {
   if (!input || typeof input !== 'object') return;
+  touchActivity().catch(() => {});
   if (!SUPPORTED_STATES.has(input.state)) return;
 
   const tasks = await getTasks();
@@ -406,10 +561,18 @@ async function handleTaskEvent(input) {
 async function refreshIndicators(tasks) {
   const waiting = badgeCount(tasks);
   const active = activeCount(tasks);
-  const text = waiting > 0 ? String(waiting) : active > 0 ? String(active) : '';
+  const pomo = await getToolState('pomodoro', { status: 'idle', endsAt: 0 });
+  const focusing = pomo.status === 'focus' && pomo.endsAt > Date.now();
+  const remain = focusing ? Math.max(1, Math.ceil((pomo.endsAt - Date.now()) / 60000)) : 0;
+
+  const text = waiting > 0
+    ? String(waiting)
+    : focusing
+      ? String(remain)
+      : active > 0 ? String(active) : '';
   await chrome.action.setBadgeText({ text });
   await chrome.action.setBadgeBackgroundColor({
-    color: waiting > 0 ? '#c85a4f' : active > 0 ? '#d96f31' : '#d98553'
+    color: waiting > 0 ? '#c85a4f' : focusing ? '#6258e8' : active > 0 ? '#d96f31' : '#d98553'
   });
 }
 
@@ -530,6 +693,33 @@ async function createNotification(task) {
     buttons: [{ title: '打开任务' }]
   };
 
+  try {
+    await chrome.notifications.create(id, notification);
+  } catch {
+    await chrome.notifications.create(id, { ...notification, iconUrl: 'assets/icon-error.svg' }).catch(() => {});
+  }
+}
+
+async function createToolNotification(payload = {}) {
+  const id = payload.id || `aipets-tool-${Date.now()}`;
+  const buttons = (payload.buttons || []).slice(0, 2);
+  toolNotifications.set(id, {
+    tool: payload.tool,
+    action: payload.action,
+    commands: buttons.map((button) => button?.command || null)
+  });
+  if (toolNotifications.size > 50) {
+    const first = toolNotifications.keys().next().value;
+    toolNotifications.delete(first);
+  }
+  const notification = {
+    type: 'basic',
+    iconUrl: 'assets/notification.svg',
+    title: payload.title || '噼里啪啦',
+    message: payload.message || '',
+    priority: 2,
+    buttons: buttons.map(({ title }) => ({ title }))
+  };
   try {
     await chrome.notifications.create(id, notification);
   } catch {
@@ -686,12 +876,18 @@ async function handleExtensionMessage(message) {
 
   switch (message.type) {
     case 'GET_STATE': {
-      const [config, tasks, history] = await Promise.all([getConfig(), getTasks(), getHistory()]);
+      const [config, tasks, history, tools] = await Promise.all([
+        getConfig(),
+        getTasks(),
+        getHistory(),
+        getToolsSnapshot()
+      ]);
       return {
         ok: true,
         config,
         tasks: Object.values(tasks).sort((a, b) => b.ts - a.ts),
         history,
+        tools,
         connection,
         petOpen,
         extensionId: chrome.runtime.id
@@ -767,8 +963,23 @@ async function handleExtensionMessage(message) {
         label: task?.label || '',
         progress: typeof task?.progress === 'number' ? task.progress : undefined,
         prop: task?.prop || '',
-        config
+        config,
+        hud: getLastHud()
       };
+    }
+
+    case 'TOOL_COMMAND': {
+      touchActivity().catch(() => {});
+      const result = await runToolCommand(message.tool, message.command, message.payload);
+      await refreshHud();
+      await broadcast('TOOL_STATE_UPDATED', { tool: message.tool });
+      return result;
+    }
+
+    case 'TOOL_CONFIG': {
+      const result = await updateToolConfig(message.tool, message.config || {});
+      await broadcast('TOOL_STATE_UPDATED', { tool: message.tool });
+      return result;
     }
 
     case 'CLEAR_HISTORY': {
@@ -802,3 +1013,6 @@ async function handleExtensionMessage(message) {
       return { ok: false, error: `未知消息：${message.type || '空'}` };
   }
 }
+
+/* service worker 每次唤醒都补算一次：番茄是否到点、微休息是否该续、夜间检查是否漏了 */
+initTools().catch((error) => console.warn('[tools] 初始化失败', error));

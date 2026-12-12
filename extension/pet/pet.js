@@ -629,7 +629,15 @@ function applyPose() {
   else if (poseHold) poseHold = null;
   if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
-  if (window.KnightWarp) window.KnightWarp.setPose(pose);
+  // 皮肤形变单独隔离：个别 WebView 里 WebGL/贴图测量可能抛错，
+  // 绝不能让它中断 setState 后续的烟花与回待机定时器
+  if (window.KnightWarp) {
+    try {
+      window.KnightWarp.setPose(pose);
+    } catch (error) {
+      console.warn('[pet] KnightWarp.setPose 失败，降级为静态贴图：', error);
+    }
+  }
 }
 
 // ms > 0 表示持续时长；force 用于覆盖更高级别的情绪（比如被摸头时立刻开心）
@@ -799,6 +807,22 @@ function setState(next, options = {}) {
 
   root.dataset.state = state;
   applyPose();
+
+  // 关键副作用提前执行：烟花与回待机不依赖任何 DOM 细节，
+  // 先跑一遍，避免后面任一 UI 更新抛错把它们吞掉
+  fx.setMode(
+    state === 'success'
+      ? combo >= 3
+        ? 'confetti'
+        : 'fireworks'
+      : state === 'running'
+        ? 'dust'
+        : null
+  );
+  if (state === 'success' && !holdState) {
+    successTimer = setTimeout(() => setState('idle'), 10000);
+  }
+
   if (sign) {
     sign.textContent = state === 'success' && combo >= 2 ? `连击 ×${combo}` : STATE_COPY[state].sign;
   }
@@ -822,16 +846,6 @@ function setState(next, options = {}) {
     clearProgress();
   }
 
-  fx.setMode(
-    state === 'success'
-      ? combo >= 3
-        ? 'confetti'
-        : 'fireworks'
-      : state === 'running'
-        ? 'dust'
-        : null
-  );
-
   onStateChange();
 
   if (prev !== state) playTransition(state);
@@ -839,10 +853,6 @@ function setState(next, options = {}) {
   if (state === 'success') setMood('happy', 9000);
   else if (state === 'error') setMood('down', 8000);
   else if (state === 'waiting') setMood('curious', 6000);
-
-  if (state === 'success' && !holdState) {
-    successTimer = setTimeout(() => setState('idle'), 10000);
-  }
 }
 
 function onStateChange() {

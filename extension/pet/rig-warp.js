@@ -296,7 +296,14 @@
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // 让 v=0 对应脚底
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    } catch (error) {
+      // file:// 贴图在个别 WebView 里可能被判跨域，纹理上传失败就继续用静态 <img>
+      console.warn('[rig-warp] texImage2D 失败，保持静态贴图：', error);
+      gl.deleteTexture(t);
+      return null;
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (gl2) {
@@ -412,6 +419,23 @@
     if (gl) updateEye(t, pose);
   }
 
+  // WKWebView 从 file:// 加载时，webp 贴图可能被判成跨域，
+  // 2D canvas 读像素会抛 SecurityError。统一在这里兜底：读不到就返回 null，
+  // 光环/道具/汗珠退回默认位置，静态贴图和形变动画仍可正常工作。
+  function readPixels(img, w, h) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, w, h);
+      return g.getImageData(0, 0, w, h).data;
+    } catch (error) {
+      console.warn('[rig-warp] getImageData 失败，使用默认锚点：', error);
+      return null;
+    }
+  }
+
   // 发顶往下 18% 那条带子里的 alpha 横向中心 —— 比整张图的包围盒稳，
   // 弯腰的姿态里剑身、衣摆都会把包围盒拉偏
   const headCx = {};
@@ -424,12 +448,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headCx[pose] = null;
+      return null;
+    }
     const y0 = Math.round(h * top);
     const y1 = Math.min(h - 1, Math.round(h * (top + 0.18)));
     let lo = -1;
@@ -463,12 +486,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headTop[pose] = null;
+      return null;
+    }
     const x0 = Math.round(w * 0.28);
     const x1 = Math.round(w * 0.70);
     let top = -1;
@@ -619,18 +641,17 @@
 
   // 头顶往下 12% 这一段里人物的左右边界
   function measureBox(pose) {
-    if (headBox[pose]) return headBox[pose];
+    if (headBox[pose] !== undefined) return headBox[pose];
     const img = imgs[pose];
     if (!img || !img.complete || !img.naturalWidth) return null;
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headBox[pose] = null;
+      return null;
+    }
     const x0 = Math.round(w * 0.2);
     const x1 = Math.round(w * 0.8);
     let top = -1;
@@ -683,12 +704,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      faceBox[pose] = null;
+      return null;
+    }
     const yLo = Math.round(h * 0.07);
     const yEnd = Math.round(h * 0.21);
     let right = -1;

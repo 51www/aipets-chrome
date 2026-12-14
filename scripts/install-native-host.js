@@ -93,12 +93,17 @@ function install() {
   }
 
   fs.mkdirSync(binDir, { recursive: true });
+  // 日志写入必须容错：Chrome 会并发拉起多个 wrapper，多个 cmd 同时 `>>` 同一文件
+  // 会触发「另一个程序正在使用此文件」，一旦重定向失败，后面的 node 根本不会执行，
+  // 桥起不来就报 "Error when communicating with the native messaging host"。
+  // 把 stderr 先指向 nul 再追加日志，失败被吞掉；node 那行同样丢弃 stderr，
+  // 保证启动永不依赖日志文件是否可写（桥自身有 bridge.log，诊断不缺）。
   const wrapperLines = isWindows
     ? [
       '@echo off',
-      `echo [%DATE% %TIME%] wrapper launched >> ${quotePath(launchLogPath)}`,
-      `echo ORIGIN=%1 >> ${quotePath(launchLogPath)}`,
-      `${quotePath(process.execPath)} ${quotePath(bridgeEntry)} %* 2>> ${quotePath(launchLogPath)}`,
+      `echo [%DATE% %TIME%] wrapper launched 2>nul >> ${quotePath(launchLogPath)}`,
+      `echo ORIGIN=%1 2>nul >> ${quotePath(launchLogPath)}`,
+      `${quotePath(process.execPath)} ${quotePath(bridgeEntry)} %* 2>nul`,
       ''
     ]
     : [

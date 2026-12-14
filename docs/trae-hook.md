@@ -25,11 +25,13 @@ Trae 的 `Notification` 会直接给出 `notification_type`，这是它和 CodeB
 
 | `notification_type` | 触发时机 | 上报 |
 |---|---|---|
-| `permission_prompt` | 工具调用等待用户确认（权限弹窗、PreToolUse 返回 ask、工具本身需手动确认） | `waiting` |
+| `permission_prompt` | 工具调用「本可需要确认」时发送（权限弹窗、PreToolUse 返回 ask、带 `dangerouslyDisableSandbox` 等） | 忽略（见下方说明） |
 | `ask_user_question` | 智能体需要用户补充信息（提问卡片） | `waiting` |
 | `document_review` | Plan / Spec 工作流的文档审阅 | `waiting` |
 | `browser_interaction` | 浏览器交互等待 | `waiting` |
 | `idle_prompt` | 智能体已完成当前任务 | `success`（仅当任务未处于终态） |
+
+`permission_prompt` 不报 `waiting`：本机实测 Trae 会对 `dangerouslyDisableSandbox` 之类的 RunCommand 发这条通知（message 为 `Tool execution requires confirmation`），但批准由权限规则直接完成，命令在通知发出的那一刻就开始执行——`winget search` 那次 `PostToolUse` 与通知时刻恰好相差 120.012 秒，等于命令 timeout，中间没有任何点击等待。按 `waiting` 处理会让宠物在无交互时误报待确认。真正会阻塞等待用户的是 `ask_user_question` / `document_review` / `browser_interaction` 三类。
 
 注意 `idle_prompt` 的语义和 CodeBuddy **相反**：CodeBuddy 里它表示「这轮早结束了、你一直没输入」，报 `waiting` 会让宠物自己跳到待确认；Trae 里它表示「智能体已完成当前任务」，所以映射为 `success`，作为 `Stop` 的补充（两者谁先到都只算一次）。
 
@@ -37,9 +39,10 @@ Trae 的 `Notification` 会直接给出 `notification_type`，这是它和 CodeB
 
 CodeBuddy 的确认卡片弹出时不发任何 Hook，只能由本机桥盯会话转录来判断「卡片已出现」。Trae 不需要这套兜底：
 
-- 卡片的等待由 `Notification` 的 `permission_prompt` / `ask_user_question` / `document_review` / `browser_interaction` 上报，不需要 `transcript_path`（Trae 的 stdin 里也没有这个字段）；
+- 提问/审阅/浏览器交互的等待由 `Notification` 的 `ask_user_question` / `document_review` / `browser_interaction` 上报，不需要 `transcript_path`（Trae 的 stdin 里也没有这个字段）；
 - 用户点完确认后，工具开始执行并触发 `PostToolUse`，状态随之回到 `running`；
-- 用户在卡片上取消、直接 `Stop` 时，脚本看到上一状态是 `waiting`，会报 `idle` 而不是 `success`，避免把「取消」显示成「完成」。
+- 用户在卡片上取消、直接 `Stop` 时，脚本看到上一状态是 `waiting`，会报 `idle` 而不是 `success`，避免把「取消」显示成「完成」；
+- 权限确认弹窗若真的阻塞等待，不会单独显示 `waiting`（因为 `permission_prompt` 也用于自动批准的调用，无法区分），宠物会保持在 `running`。
 
 `Notification` 是异步事件，和 `PreToolUse` 的先后顺序不保证；如果通知先到，可能出现短暂的 `waiting → running` 回跳，属于正常现象。
 
@@ -213,7 +216,7 @@ Windows 默认 Shell 是 PowerShell，直接管道一个合成事件（ASCII 内
 
 ```powershell
 '{"hook_event_name":"PreToolUse","session_id":"test-hook","tool_name":"RunCommand"}' | python -S "C:/Users/<用户名>/.trae-cn/hooks/aipets_trae_status.py"
-'{"hook_event_name":"Notification","session_id":"test-hook","notification_type":"permission_prompt","message":"needs your permission to run command"}' | python -S "C:/Users/<用户名>/.trae-cn/hooks/aipets_trae_status.py"
+'{"hook_event_name":"Notification","session_id":"test-hook","notification_type":"ask_user_question","message":"which database?"}' | python -S "C:/Users/<用户名>/.trae-cn/hooks/aipets_trae_status.py"
 '{"hook_event_name":"Stop","session_id":"test-hook"}' | python -S "C:/Users/<用户名>/.trae-cn/hooks/aipets_trae_status.py"
 ```
 
@@ -234,7 +237,7 @@ Windows 默认 Shell 是 PowerShell，直接管道一个合成事件（ASCII 内
 |---|---|---|
 | 配置文件 | `~/.codebuddy/settings.json` 或项目 `.codebuddy/settings.json` | `%userprofile%/.trae-cn/hooks.json` 或项目 `.trae/hooks.json` |
 | 配置结构 | 直接放 `hooks` 字段 | 顶层 `{"version": 1, "hooks": {...}}` |
-| 卡片等待 | `PreToolUse` 要等点击后才补发，靠本机桥盯转录 | `Notification` 直接给出 `permission_prompt` / `ask_user_question` 等类型 |
+| 卡片等待 | `PreToolUse` 要等点击后才补发，靠本机桥盯转录 | `Notification` 直接给出 `ask_user_question` / `document_review` / `browser_interaction` 等类型；`permission_prompt` 多为自动批准，不报等待 |
 | `transcript_path` | stdin 中有，用于盯转录 | stdin 中只有 `session_id` / `cwd` / `hook_event_name` / `workspace_roots` |
 | `idle_prompt` | 空闲无输入，忽略 | 智能体已完成任务，报 `success` |
 | `SessionEnd` / `PreCompact` | 支持 | 不提供 |

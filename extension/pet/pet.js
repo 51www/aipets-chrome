@@ -24,32 +24,47 @@ const captionEl = document.querySelector('#caption');
 const captionText = document.querySelector('#captionText');
 let captionTimer = null;
 let captionIndex = 0;
+let captionSwapToken = 0;
 
-function setCaption(state) {
+// 进/出文字都走一次淡出淡入，避免气泡里的字硬跳
+function paintCaption(text, fade) {
+  if (!captionEl || !captionText) return;
+  captionEl.classList.add('show');
+  if (!fade) {
+    captionText.classList.remove('swap');
+    captionText.textContent = text;
+    return;
+  }
+  const token = ++captionSwapToken;
+  captionText.classList.add('swap');
+  setTimeout(() => {
+    if (token !== captionSwapToken) return;
+    captionText.textContent = text;
+    captionText.classList.remove('swap');
+  }, 180);
+}
+
+// linesOverride 用于临时换词（喘气/擦汗），只给一行时不排轮播
+function setCaption(state, linesOverride, fade = false) {
   if (captionTimer) {
     clearInterval(captionTimer);
     captionTimer = null;
   }
 
-  const lines = CAPTION_LINES[state];
+  const lines = Array.isArray(linesOverride) && linesOverride.length ? linesOverride : CAPTION_LINES[state];
   if (!captionEl || !captionText || !lines) {
     captionEl?.classList.remove('show');
     return;
   }
 
   captionIndex = 0;
-  captionText.classList.remove('swap');
-  captionText.textContent = lines[0];
-  captionEl.classList.add('show');
+  paintCaption(lines[0], fade);
+  if (lines.length < 2) return;
 
   captionTimer = setInterval(() => {
     if (!captionText) return;
     captionIndex = (captionIndex + 1) % lines.length;
-    captionText.classList.add('swap');
-    setTimeout(() => {
-      captionText.textContent = lines[captionIndex];
-      captionText.classList.remove('swap');
-    }, 180);
+    paintCaption(lines[captionIndex], true);
   }, 3600);
 }
 
@@ -539,6 +554,8 @@ function holdPose(name, ms) {
 const FATIGUE_FIRST = [20000, 40000];  // 进入工作后第一次
 const FATIGUE_NEXT = [55000, 95000];   // 之后每次的间隔
 const FATIGUE_POSES = ['pant', 'wipe']; // 交替出现，别老是一个动作
+// 换姿势的同时气泡里的词也要跟着换，不然"正在执行…"配着弯腰喘气很脱节
+const FATIGUE_CAPTION = { pant: ['喘口气…'], wipe: ['擦把汗…'] };
 let fatigueFlip = 0;
 let fatiguePose = null;
 let fatigueAt = 0;
@@ -560,6 +577,8 @@ function endFatigue() {
     if (poseHold && poseHold.name === fatiguePose) poseHold = null;
     fatiguePose = null;
     applyPose();
+    // 词也淡回工作态那几句
+    setCaption(state, null, true);
   }
   if (window.KnightWarp) window.KnightWarp.setFatigue(0);
 }
@@ -575,6 +594,8 @@ function playFatigue(ms = 4200, force = false, pose) {
   root.dataset.fatigue = '1';
   holdPose(fatiguePose, ms);
   applyPose();
+  // 气泡同步换成这一下的动作词，说完淡回工作态那几句
+  if (state === 'running') setCaption('running', FATIGUE_CAPTION[fatiguePose], true);
   // 立绘已经弯下腰了，形变这边只补一点急促的胸腹起伏，别叠成两层弯腰
   if (window.KnightWarp) window.KnightWarp.setFatigue(0.3);
 

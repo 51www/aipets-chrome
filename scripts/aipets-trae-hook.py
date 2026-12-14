@@ -55,14 +55,15 @@ HOOK_LOG_PATH = os.path.join(AIPETS_DIR, "trae_hook.log")
 HOOK_LOG_LIMIT = 256 * 1024
 # 这几种通知都是「有按钮/输入框要你处理」，可以直接报 waiting。
 # idle_prompt 不在这里：它表示智能体已经完成当前任务，应该报 success。
+# permission_prompt 也不在这里：本机实测 Trae 会对带 dangerouslyDisableSandbox
+# 等「本可确认」的工具发这条通知，但批准由规则直接完成、不会真的等用户点击，
+# 报 waiting 会让宠物误报待确认；真正等待输入的仍是下面三类。
 WAITING_NOTIFICATIONS = {
-    "permission_prompt",
     "ask_user_question",
     "document_review",
     "browser_interaction",
 }
 WAITING_MESSAGES = {
-    "permission_prompt": "等待你确认工具调用",
     "ask_user_question": "需要你补充信息",
     "document_review": "等待你审阅文档",
     "browser_interaction": "等待你操作浏览器",
@@ -335,7 +336,8 @@ def decide(event, sessions):
 
     if name == "Notification":
         dump_notification(event)
-        notification_type = clean_text(event.get("notification_type"), "permission_prompt", 40)
+        # 缺少类型时按未知处理：默认成 permission_prompt 会让每条通知都报 waiting
+        notification_type = clean_text(event.get("notification_type"), "", 40)
         log("Notification type={} message={}".format(
             notification_type,
             clean_text(event.get("message"), "", 80),

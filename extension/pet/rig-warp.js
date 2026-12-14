@@ -15,11 +15,12 @@
    ============================================================ */
 
 (function () {
-  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe'];
+  const POSES = ['idle', 'think', 'run', 'win', 'sad', 'doze', 'wave', 'draw', 'sheath', 'sit', 'crouch', 'lookback', 'pant', 'wipe', 'drink', 'gaze', 'leave'];
 
-  // 这两张是"跑累了停下来"的专用立绘：画面本身已经弯腰/抬手，
-  // 再叠形变的前俯就会歪，而且眼睛在低头的脸上，眨眼会把脸抹花，所以关掉眨眼。
-  const NO_BLINK = new Set(['pant', 'wipe']);
+  // 这几张不是"按状态站着"，而是专用动作立绘：画面本身已经摆好姿势，
+  // 眨眼要画在眼睛上（低头/侧脸/闭眼时会对不齐），所以一并关掉；
+  // 动作只演两三秒，没有眨眼也看不出来。
+  const NO_BLINK = new Set(['pant', 'wipe', 'drink', 'gaze', 'leave']);
 
   // 每个姿态一套形变参数：amp 位移幅度 / speed 频率 / breath 呼吸权重
   // head：头部衰减（1 = 全幅）。头离腰支点最远，幅度一大整颗头会横着滑，
@@ -46,7 +47,13 @@
     // 弯腰喘气：画里已经俯身了，形变只留急促的胸腹起伏，几乎不晃
     pant: { amp: 0.34, speed: 0.5, breath: 1.9, head: 0.85 },
     // 抬手擦汗：站得直一点，呼吸稍微收着
-    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 }
+    wipe: { amp: 0.42, speed: 0.55, breath: 1.5, head: 0.85 },
+    // 端杯喝水：站定小口抿，只有胸腹的慢呼吸和一点点手部起伏
+    drink: { amp: 0.55, speed: 0.7, breath: 1.35, head: 0.82 },
+    // 搭手远眺：头已经转向左侧，头别跟着晃，留一点呼吸和身体重心
+    gaze: { amp: 0.5, speed: 0.8, breath: 1.1, head: 0.55 },
+    // 拎包下班：身体侧转、要动的样子，幅度稍大但别甩起来
+    leave: { amp: 0.8, speed: 0.95, breath: 1.05, head: 0.7 }
   };
 
   // 动效强度（安静也要看得出来，否则整张图不动）
@@ -179,7 +186,6 @@
 
   const canvas = document.querySelector('.rig-knight .ka-canvas');
   const stage = document.querySelector('.rig-knight .ka-stage');
-  const halo = document.querySelector('.rig-knight .k-halo');
   if (!canvas || !stage) return;
 
   const imgs = {};
@@ -296,7 +302,14 @@
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); // 让 v=0 对应脚底
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    } catch (error) {
+      // file:// 贴图在个别 WebView 里可能被判跨域，纹理上传失败就继续用静态 <img>
+      console.warn('[rig-warp] texImage2D 失败，保持静态贴图：', error);
+      gl.deleteTexture(t);
+      return null;
+    }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (gl2) {
@@ -337,7 +350,7 @@
       if (!tex[pose] && gl) {
         uploadPose(pose);
         if (pose === curPose) document.body.dataset.warp = 'on';
-        updateHaloPlacement(pose);
+        updateHeadPlacement(pose);
         updatePropAnchor(pose);
       }
     }, { once: true });
@@ -383,33 +396,30 @@
     pruneTextures();
     if (document.body.dataset.warp !== 'on') document.body.dataset.warp = 'on';
 
-    // 光环是 CSS 画的、不在这张位图里，得跟着头一起走，否则头一动就脱开
-    if (halo) {
-      const tt = ((now - t0) / 1000) * speed;
-      const a = amp * motion;
-      const b = breath * motion;
-      const bend = Math.sin(tt * 0.86) * 0.048 * a;
-      const nod = Math.sin(tt * 0.86 - 0.55) * 0.062 * a * head;
-      const ex = evNow[0] * a;
-      const ey = evNow[1] * a * head;
-      const dx = (bend * 0.30 + nod * 0.15 + ex * 0.30 + ey * 0.15) * 0.672;
-      const dy = Math.sin(tt * 1.35) * 0.010 * b * 0.55 + Math.sin(tt * 1.35 - 0.8) * 0.006 * b * head
-        + Math.sin(tt * 0.86 - 0.55 + 1.55) * 0.009 * a * 0.9 * head + ey * 0.55;
-      const petH = canvas.clientHeight || 400;
-      halo.style.translate = `${(dx * petH).toFixed(2)}px ${(dy * petH).toFixed(2)}px`;
-    }
   }
 
-  function updateHaloPlacement(pose) {
-    if (!halo) return;
+  // 换姿态后按新立绘重新量发顶，用来校正眼睛位置（光环已移除，只剩这一步）
+  function updateHeadPlacement(pose) {
     const t = measureHead(pose);
     if (t == null) return;
-    // 环高 4.4%，再留 0.8% 的缝，所以顶端 = 发顶 - 5.2%
-    halo.style.top = `${(t * 100 - 5.2).toFixed(2)}%`;
-    // 头本身偏离中轴的姿态（比如弯腰喘气），光环要跟着横移，否则会飘在空处
-    const hx = measureHeadCx(pose);
-    if (hx != null) halo.style.left = `${(50 + (hx - CX) * (W / H) * 100).toFixed(2)}%`;
     if (gl) updateEye(t, pose);
+  }
+
+  // WKWebView 从 file:// 加载时，webp 贴图可能被判成跨域，
+  // 2D canvas 读像素会抛 SecurityError。统一在这里兜底：读不到就返回 null，
+  // 光环/道具/汗珠退回默认位置，静态贴图和形变动画仍可正常工作。
+  function readPixels(img, w, h) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, w, h);
+      return g.getImageData(0, 0, w, h).data;
+    } catch (error) {
+      console.warn('[rig-warp] getImageData 失败，使用默认锚点：', error);
+      return null;
+    }
   }
 
   // 发顶往下 18% 那条带子里的 alpha 横向中心 —— 比整张图的包围盒稳，
@@ -424,12 +434,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headCx[pose] = null;
+      return null;
+    }
     const y0 = Math.round(h * top);
     const y1 = Math.min(h - 1, Math.round(h * (top + 0.18)));
     let lo = -1;
@@ -463,12 +472,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headTop[pose] = null;
+      return null;
+    }
     const x0 = Math.round(w * 0.28);
     const x1 = Math.round(w * 0.70);
     let top = -1;
@@ -501,7 +509,7 @@
 
     if (!gl && !setupGL()) return;         // 没 WebGL 就继续用静态贴图
     ensureTexture('idle');
-    updateHaloPlacement(pose);
+    updateHeadPlacement(pose);
     updatePropAnchor(pose);
     if (pose === curPose) {
       start();
@@ -619,18 +627,17 @@
 
   // 头顶往下 12% 这一段里人物的左右边界
   function measureBox(pose) {
-    if (headBox[pose]) return headBox[pose];
+    if (headBox[pose] !== undefined) return headBox[pose];
     const img = imgs[pose];
     if (!img || !img.complete || !img.naturalWidth) return null;
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      headBox[pose] = null;
+      return null;
+    }
     const x0 = Math.round(w * 0.2);
     const x1 = Math.round(w * 0.8);
     let top = -1;
@@ -683,12 +690,11 @@
     const s = 0.25;
     const w = Math.round(W * s);
     const h = Math.round(H * s);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
+    const data = readPixels(img, w, h);
+    if (!data) {
+      faceBox[pose] = null;
+      return null;
+    }
     const yLo = Math.round(h * 0.07);
     const yEnd = Math.round(h * 0.21);
     let right = -1;

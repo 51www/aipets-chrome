@@ -18,8 +18,33 @@
     "offscreen",
     "windows",
     "alarms",
-    "system.display"
+    "system.display",
+    "idle",
+    "contextMenus"
   ],
+  "commands": {
+    "toggle-pomodoro": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "Alt+Shift+P"
+      },
+      "description": "开始 / 暂停番茄钟"
+    },
+    "rest-eyes": {
+      "suggested_key": {
+        "default": "Alt+Shift+B",
+        "mac": "Alt+Shift+B"
+      },
+      "description": "现在歇一会儿"
+    },
+    "toggle-dnd": {
+      "suggested_key": {
+        "default": "Alt+Shift+D",
+        "mac": "Alt+Shift+D"
+      },
+      "description": "切换 1 小时免打扰"
+    }
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"

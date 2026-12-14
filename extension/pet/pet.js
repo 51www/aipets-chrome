@@ -650,7 +650,15 @@ function applyPose() {
   else if (poseHold) poseHold = null;
   if (dozing && (pose === 'idle' || pose === 'sheath' || pose === 'sit' || pose === 'crouch' || pose === 'lookback')) pose = 'doze';
   if (root.dataset.pose !== pose) root.dataset.pose = pose;
-  if (window.KnightWarp) window.KnightWarp.setPose(pose);
+  // 皮肤形变单独隔离：个别 WebView 里 WebGL/贴图测量可能抛错，
+  // 绝不能让它中断 setState 后续的烟花与回待机定时器
+  if (window.KnightWarp) {
+    try {
+      window.KnightWarp.setPose(pose);
+    } catch (error) {
+      console.warn('[pet] KnightWarp.setPose 失败，降级为静态贴图：', error);
+    }
+  }
 }
 
 // ms > 0 表示持续时长；force 用于覆盖更高级别的情绪（比如被摸头时立刻开心）
@@ -820,6 +828,22 @@ function setState(next, options = {}) {
 
   root.dataset.state = state;
   applyPose();
+
+  // 关键副作用提前执行：烟花与回待机不依赖任何 DOM 细节，
+  // 先跑一遍，避免后面任一 UI 更新抛错把它们吞掉
+  fx.setMode(
+    state === 'success'
+      ? combo >= 3
+        ? 'confetti'
+        : 'fireworks'
+      : state === 'running'
+        ? 'dust'
+        : null
+  );
+  if (state === 'success' && !holdState) {
+    successTimer = setTimeout(() => setState('idle'), 10000);
+  }
+
   if (sign) {
     sign.textContent = state === 'success' && combo >= 2 ? `连击 ×${combo}` : STATE_COPY[state].sign;
   }
@@ -843,16 +867,6 @@ function setState(next, options = {}) {
     clearProgress();
   }
 
-  fx.setMode(
-    state === 'success'
-      ? combo >= 3
-        ? 'confetti'
-        : 'fireworks'
-      : state === 'running'
-        ? 'dust'
-        : null
-  );
-
   onStateChange();
 
   if (prev !== state) playTransition(state);
@@ -860,10 +874,6 @@ function setState(next, options = {}) {
   if (state === 'success') setMood('happy', 9000);
   else if (state === 'error') setMood('down', 8000);
   else if (state === 'waiting') setMood('curious', 6000);
-
-  if (state === 'success' && !holdState) {
-    successTimer = setTimeout(() => setState('idle'), 10000);
-  }
 }
 
 function onStateChange() {
@@ -1166,6 +1176,7 @@ async function load() {
         prop: statusResponse.prop
       });
       if (connectionText) connectionText.textContent = statusResponse.connected ? '已连接' : '未连接';
+      if (statusResponse.hud) window.setToolHud(statusResponse.hud);
     }
   }
 
@@ -1184,6 +1195,10 @@ async function load() {
 }
 
 closeButton?.addEventListener('click', async () => {
+  try {
+    window.webkit?.messageHandlers?.pet?.postMessage({ action: 'close' });
+  } catch {
+  }
   await send({ type: 'CLOSE_PET' });
   window.close();
 });
@@ -1212,6 +1227,10 @@ if (chromeApi) {
 
     if (message?.type === 'CONNECTION_CHANGED' && connectionText) {
       connectionText.textContent = message.connected ? '已连接' : '未连接';
+    }
+
+    if (message?.type === 'TOOL_HUD') {
+      window.setToolHud(message.hud || {});
     }
   });
 }
@@ -1247,9 +1266,193 @@ if (nativeShell) {
   });
 }
 
+/* ---------- 工具 HUD：番茄 / 远眺倒计时 + 一次性提示 ---------- */
+
+const toolPillEl = document.querySelector('#toolPill');
+const toolPillLabel = document.querySelector('#toolPillLabel');
+const toolPillTime = document.querySelector('#toolPillTime');
+const toolPillBar = document.querySelector('#toolPillBar');
+const toolToastEl = document.querySelector('#toolToast');
+
+let toolHudState = null;
+let toolHudTimer = null;
+let toolToastTimer = null;
+let lastToolKind = '';
+
+function toolClock(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function renderToolHud() {
+  const pill = toolHudState?.pill;
+  if (!toolPillEl || !pill) {
+    if (toolPillEl) toolPillEl.hidden = true;
+    return;
+  }
+
+  const now = Date.now();
+  let remain = 0;
+  if (pill.paused) {
+    remain = 0;
+  } else if (pill.endsAt) {
+    remain = pill.endsAt - now;
+  }
+
+  if (!pill.paused && pill.endsAt && remain < -4000) {
+    toolPillEl.hidden = true;
+    if (toolHudTimer) {
+      clearInterval(toolHudTimer);
+      toolHudTimer = null;
+    }
+    return;
+  }
+
+  toolPillEl.hidden = false;
+  toolPillEl.dataset.tone = pill.kind || 'focus';
+  if (toolPillLabel) toolPillLabel.textContent = pill.label || '';
+  if (toolPillTime) {
+    toolPillTime.textContent = pill.paused ? (pill.text || '已暂停') : toolClock(remain);
+  }
+
+  if (toolPillBar) {
+    let pct = 0;
+    if (pill.paused) {
+      pct = 0;
+    } else if (pill.durationMs > 0) {
+      pct = Math.min(100, Math.max(0, ((pill.durationMs - remain) / pill.durationMs) * 100));
+    }
+    toolPillBar.style.width = `${pct.toFixed(1)}%`;
+  }
+}
+
+function showToolToast(text, ms = 8000) {
+  if (!toolToastEl || !text) return;
+  toolToastEl.textContent = text;
+  toolToastEl.hidden = false;
+  clearTimeout(toolToastTimer);
+  toolToastTimer = setTimeout(() => {
+    if (toolToastEl) toolToastEl.hidden = true;
+  }, Math.max(800, Math.min(ms, 12000)));
+}
+
+/* 生活动作：喝水、看远处、起身、下班这些一次性小动作。
+   工具只发名字，宠物自己挑姿态和道具；一次只演一个，高优先级可以打断低优先级。 */
+const TOOL_ACTION_DEFS = {
+  // 动作都有对应立绘：端杯喝水 / 搭手远眺 / 拎包下班。
+  // 手里已经拿着的（杯子、包）不再叠浮动小道具，免得一份动作两套图。
+  drink: { pose: 'drink', act: '', prop: '', priority: 30, ms: 3200 },
+  gaze: { pose: 'gaze', act: '', prop: 'window', priority: 50, ms: 3600 },
+  stand: { pose: 'sheath', act: 'stretch', prop: '', priority: 40, ms: 2600 },
+  leave: { pose: 'leave', act: '', prop: '', priority: 20, ms: 3200 },
+  sleepy: { pose: 'doze', act: 'yawn', prop: 'lamp', priority: 10, ms: 3600 }
+};
+
+let lastToolActionAt = 0;
+// demo 里点按钮时补一句提示语（真实提醒的文案由工具发过来）
+const LIFE_ACTION_TEXT = { drink: '喝口水…', gaze: '望望远处…', leave: '收工啦', stand: '起来活动下', sleepy: '困了…' };
+let toolActionBusy = false;
+let toolActionPriority = 0;
+let toolActionTimer = null;
+let toolActionSerial = 0;
+let pendingToolAction = null;
+
+function toolActionDef(name) {
+  return TOOL_ACTION_DEFS[name] || { pose: 'wave', act: 'glance', prop: '', priority: 10, ms: 2800 };
+}
+
+function startToolAction(action) {
+  const def = toolActionDef(action.name);
+  const ms = Math.max(1200, Math.min(6000, Number(action.ms) || def.ms));
+  const serial = ++toolActionSerial;
+
+  toolActionBusy = true;
+  toolActionPriority = def.priority;
+  // 睡着了也要被提醒叫醒：先退回待机，再演生活动作
+  if (dozing) wake('tool');
+  if (def.pose) {
+    holdPose(def.pose, ms);
+    applyPose();
+  }
+  if (def.act) playAct(def.act, ms);
+  if (def.prop) root.dataset.lifeProp = def.prop;
+  if (action.text) showToolToast(action.text, ms);
+
+  clearTimeout(toolActionTimer);
+  toolActionTimer = setTimeout(() => {
+    if (serial !== toolActionSerial) return;
+    toolActionBusy = false;
+    toolActionPriority = 0;
+    delete root.dataset.lifeProp;
+    applyPose();
+    if (pendingToolAction) {
+      const next = pendingToolAction;
+      pendingToolAction = null;
+      startToolAction(next);
+    }
+  }, ms + 120);
+}
+
+function playToolAction(action) {
+  if (!action?.name || document.hidden) return;
+  const at = Number(action.at) || 0;
+  if (at <= lastToolActionAt) return;
+  lastToolActionAt = at;
+
+  const def = toolActionDef(action.name);
+  if (toolActionBusy) {
+    if (def.priority >= toolActionPriority) pendingToolAction = action;
+    return;
+  }
+  startToolAction(action);
+}
+
+window.setToolHud = (hud = {}) => {
+  toolHudState = hud || {};
+
+  if (hud?.toast?.text) {
+    // 桥里可能留着几分钟前的 toast，过期就不放了
+    const until = hud.toast.endsAt || (hud.toast.at || 0) + 8000;
+    const left = until - Date.now();
+    if (left > 0) showToolToast(hud.toast.text, left);
+  }
+
+  if (hud?.mood?.name) {
+    const ms = Math.max(1000, (hud.mood.endsAt || 0) - Date.now());
+    setMood(hud.mood.name, ms, true);
+  }
+
+  if (hud?.action) playToolAction(hud.action);
+
+  const kind = hud?.pill?.kind || '';
+  if (kind && kind !== lastToolKind) {
+    if (kind === 'eye') setMood('sleepy', Math.max(2000, (hud.pill.endsAt || 0) - Date.now()), true);
+    if (kind === 'stand') playAct('stretch', 1900);
+  }
+  lastToolKind = kind;
+
+  renderToolHud();
+
+  if (toolHudTimer) {
+    clearInterval(toolHudTimer);
+    toolHudTimer = null;
+  }
+  if (hud?.pill && !hud.pill.paused) {
+    toolHudTimer = setInterval(renderToolHud, 500);
+  }
+};
+
 /* 供悬浮窗 / demo 控制台调用 */
 window.setPetState = setState;
 window.setPetLook = setLook;
+// 自测用：直接演一次生活动作（drink / gaze / leave），不用等提醒
+window.petLife = (name) => {
+  if (!TOOL_ACTION_DEFS[name]) return false;
+  window.setToolHud({ action: { name, at: Date.now(), text: LIFE_ACTION_TEXT[name] || '' } });
+  return true;
+};
 // 自测用：把姿态钉住 ms 毫秒（不改变真实状态），方便逐张验收立绘；传 'auto' 交还状态机
 window.setPetPose = (pose, ms = 6000) => {
   if (pose === 'auto') {
@@ -1346,6 +1549,11 @@ window.addEventListener('message', (event) => {
   // 工作喘息：demo 里点一下就能看，不必等两分钟
   if (data.fatigue) {
     playFatigue(Number(data.fatigueMs) || 4200, true, data.fatiguePose);
+  }
+
+  // 生活动作：demo 里点一下直接演喝水 / 远眺 / 收工
+  if (data.life) {
+    window.petLife(data.life);
   }
 
   if (data.pat) {

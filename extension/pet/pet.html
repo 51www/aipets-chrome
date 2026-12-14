@@ -323,7 +323,6 @@
         <!-- 墨蓝剑客：定稿原画立绘，七套姿态贴图按状态交叉淡入，不再矢量重画 -->
         <div class="rig rig-knight" role="img" aria-label="墨蓝剑客">
           <span class="k-shadow" aria-hidden="true"></span>
-          <span class="k-halo" aria-hidden="true"></span>
           <!-- 汗珠：只在工作状态里"停下来喘口气"的那几秒出现，位置由 rig-warp 按头框算 -->
           <span class="k-sweat" aria-hidden="true"><i></i><i></i></span>
           <span class="ka-stage" aria-hidden="true">
@@ -342,6 +341,9 @@
             <img class="ka-pose" data-pose="lookback" src="assets/hero-lookback.webp" alt="" draggable="false" />
             <img class="ka-pose" data-pose="pant" src="assets/hero-pant.webp" alt="" draggable="false" />
             <img class="ka-pose" data-pose="wipe" src="assets/hero-wipe.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="drink" src="assets/hero-drink.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="gaze" src="assets/hero-gaze.webp" alt="" draggable="false" />
+            <img class="ka-pose" data-pose="leave" src="assets/hero-leave.webp" alt="" draggable="false" />
           </span>
           <span class="think-q-k" aria-hidden="true">
             <svg viewBox="0 0 64 96">
@@ -414,6 +416,42 @@
 
       <div id="sign" class="sign">待机中</div>
       <div id="sourceTag" class="source-tag" aria-live="polite"></div>
+
+      <!-- 工具 HUD：番茄 / 远眺倒计时，以及一次性的生活提醒 -->
+      <div class="tool-pill" id="toolPill" hidden>
+        <span class="tool-pill-label" id="toolPillLabel"></span>
+        <span class="tool-pill-time" id="toolPillTime"></span>
+        <i class="tool-pill-bar"><b id="toolPillBar"></b></i>
+      </div>
+      <div class="tool-toast" id="toolToast" hidden></div>
+
+      <!-- 生活动作的小道具：喝水杯、远处窗、下班包、收工灯 -->
+      <div class="life-prop" id="lifeProp" aria-hidden="true">
+        <svg class="life-prop-icon life-prop-cup" viewBox="0 0 48 48">
+          <path class="life-prop-steam" d="M19 12c-2.4-3 2.2-4.2 0-7M27 12c-2.4-3 2.2-4.2 0-7" />
+          <path class="life-prop-fill" d="M11 18h23v13a9 9 0 0 1-9 9h-5a9 9 0 0 1-9-9Z" />
+          <path class="life-prop-line" d="M34 22h2.8a5.2 5.2 0 0 1 0 10.4H34" />
+          <path class="life-prop-line" d="M15 23c3.6 1.8 9.4 1.8 13 0" />
+        </svg>
+
+        <svg class="life-prop-icon life-prop-window" viewBox="0 0 48 48">
+          <rect class="life-prop-fill" x="5" y="6" width="38" height="30" rx="4" />
+          <path class="life-prop-line" d="M24 6v30M5 21h38" />
+          <circle class="life-prop-sun" cx="34" cy="14" r="4" />
+          <path class="life-prop-line" d="M14 42h20M20 36v6M28 36v6" />
+        </svg>
+
+        <svg class="life-prop-icon life-prop-bag" viewBox="0 0 48 48">
+          <path class="life-prop-fill" d="M8 19h32v20H8Z" />
+          <path class="life-prop-line" d="M18 19v-3a6 6 0 0 1 12 0v3M8 26h32" />
+          <circle class="life-prop-sun" cx="24" cy="26" r="2.4" />
+        </svg>
+
+        <svg class="life-prop-icon life-prop-lamp" viewBox="0 0 48 48">
+          <path class="life-prop-fill" d="M15 20h18l-4-11H19Z" />
+          <path class="life-prop-line" d="M24 20v14M17 39h14M12 25c1 5 4 8 8 9M36 25c-1 5-4 8-8 9" />
+        </svg>
+      </div>
     </section>
   </main>
   <script src="rig-warp.js"></script>

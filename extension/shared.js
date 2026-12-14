@@ -5,6 +5,7 @@ export const DEFAULT_CONFIG = {
   volume: 0.6,
   dndStart: '23:00',
   dndEnd: '08:00',
+  toolDndUntil: 0,
   petSkin: 'default',
   petSize: 100,
   petMotion: 'normal',
@@ -44,11 +45,13 @@ export const HISTORY_LIMIT = 50;
 export function normalizeConfig(input = {}) {
   const port = Number(input.port ?? DEFAULT_CONFIG.port);
   const volume = Number(input.volume ?? DEFAULT_CONFIG.volume);
+  const toolDndUntil = Number(input.toolDndUntil ?? DEFAULT_CONFIG.toolDndUntil);
   return {
     ...DEFAULT_CONFIG,
     ...input,
     port: Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_CONFIG.port,
     volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_CONFIG.volume,
+    toolDndUntil: Number.isFinite(toolDndUntil) && toolDndUntil > Date.now() ? toolDndUntil : 0,
     petSize: normalizePetSize(input.petSize ?? DEFAULT_CONFIG.petSize),
     petSkin: PET_SKINS.has(input.petSkin) ? input.petSkin : DEFAULT_CONFIG.petSkin,
     petMotion: PET_MOTIONS.has(input.petMotion) ? input.petMotion : DEFAULT_CONFIG.petMotion,

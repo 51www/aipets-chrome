@@ -15,6 +15,8 @@ const POS_FILE = path.join(os.homedir(), '.aipets', 'overlay-win.json');
 const CONFIG_FILE = path.join(os.homedir(), '.aipets', 'overlay-config.json');
 // Windows 下 GUI 子进程收不到父进程写进 stdin 的管道数据，改用状态文件做 IPC
 const STATE_FILE = path.join(os.homedir(), '.aipets', 'overlay-state.json');
+// 工具 HUD：番茄倒计时 / 远眺提示，由本机桥写入，这里轮询
+const HUD_FILE = path.join(os.homedir(), '.aipets', 'overlay-hud.json');
 const ALIVE_FILE = path.join(os.homedir(), '.aipets', 'overlay-alive.json');
 
 const WIN_WIDTH = 220;
@@ -47,6 +49,7 @@ let pendingLabel = '';
 let pendingProgress = null;
 let pendingProp = '';
 let clickThrough = false;
+let lastHudRaw = '';
 
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -153,6 +156,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     loaded = true;
     if (!readStateFile()) applyState(pendingState, pendingLabel, pendingProgress, pendingProp);
+    readHudFile();
   });
 
   win.once('ready-to-show', () => {
@@ -219,6 +223,29 @@ function readStateFile() {
 
 fs.watchFile(STATE_FILE, { interval: 150 }, () => {
   readStateFile();
+});
+
+function applyHud(hud) {
+  if (!win || win.isDestroyed() || !loaded) return;
+  win.webContents
+    .executeJavaScript(`window.setToolHud && window.setToolHud(${JSON.stringify(hud || {})})`)
+    .catch(() => {});
+}
+
+function readHudFile() {
+  try {
+    const raw = fs.readFileSync(HUD_FILE, 'utf8');
+    if (raw === lastHudRaw) return false;
+    lastHudRaw = raw;
+    applyHud(JSON.parse(raw));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+fs.watchFile(HUD_FILE, { interval: 300 }, () => {
+  readHudFile();
 });
 
 /* 外观配置同样走文件：本机桥改完配置后这里跟上，窗口和宠物页一起变 */

@@ -9,110 +9,157 @@
 </head>
 <body>
   <main class="app">
-    <section class="header">
+    <header class="topbar">
       <div class="brand">
-        <div class="brand-mark">PLP</div>
-        <div>
-          <h1>噼里啪啦</h1>
-          <p>AI 任务状态伴侣</p>
-        </div>
+        <span class="brand-mark">噼</span>
+        <span class="brand-text">
+          <strong>噼里啪啦</strong>
+          <small>桌面搭子</small>
+        </span>
       </div>
-      <span id="connectionStatus" class="status off">未连接</span>
-    </section>
+      <div class="top-actions">
+        <button id="dndBtn" class="dnd" type="button" title="免打扰 1 小时">免打扰</button>
+        <span id="connectionStatus" class="conn off"><i></i>未连接</span>
+      </div>
+    </header>
 
-    <section class="card">
-      <div class="card-title">
-        <span>本机桥</span>
-      </div>
-      <p id="bridgeHint" class="hint">点击启动后，Chrome 会拉起本机桥并连接扩展。</p>
-      <div class="actions">
-        <button id="toggleBridge" class="primary">启动本机桥</button>
-      </div>
-      <div id="errorBox" class="error" hidden></div>
-      <button id="guideToggle" class="guide-toggle" type="button">首次使用？查看安装引导</button>
-      <div id="setupGuide" class="guide" hidden>
-        <p class="guide-title">按 3 步完成连接：</p>
-        <div class="guide-row">
-          <span>1. 复制当前扩展 ID</span>
-          <div class="guide-line">
-            <code id="extensionId">读取中…</code>
-            <button id="copyExtensionId" class="ghost mini" type="button">复制</button>
+    <nav class="tabs" role="tablist" aria-label="面板">
+      <button id="tabNow" class="tab on" type="button" role="tab" aria-selected="true" data-tab="now">现在</button>
+      <button id="tabSettings" class="tab" type="button" role="tab" aria-selected="false" data-tab="settings">设置</button>
+    </nav>
+
+    <div id="bridgeBanner" class="banner" hidden>
+      <span class="banner-dot"></span>
+      <p>本机桥未连接，提醒送不到宠物</p>
+      <button id="bannerConnect" class="banner-btn" type="button">启动</button>
+    </div>
+
+    <div id="errorBox" class="error" hidden></div>
+
+    <section id="pageNow" class="page">
+      <div id="nowBar" class="nowbar" hidden>
+        <div class="now-top">
+          <span id="nowLabel" class="now-label">专注</span>
+          <span id="nowTime" class="now-time">00:00</span>
+          <div class="now-btns">
+            <button id="nowPause" class="iconbtn" type="button" title="暂停" aria-label="暂停">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 3.4v9.2M10.8 3.4v9.2" /></svg>
+            </button>
+            <button id="nowStop" class="iconbtn" type="button" title="停止" aria-label="停止">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.4" y="4.4" width="7.2" height="7.2" rx="1.2" /></svg>
+            </button>
           </div>
         </div>
-        <div class="guide-row">
-          <span>2. 在项目目录运行安装命令</span>
-          <div class="guide-line">
-            <code id="installCommand">npm run install:host -- &lt;扩展ID&gt;</code>
-            <button id="copyInstallCommand" class="ghost mini" type="button">复制</button>
-          </div>
-        </div>
-        <div class="guide-row">
-          <span>3. 重启 Chrome，再回到这里点击「启动本机桥」。</span>
-        </div>
-        <p class="guide-note">Windows 会自动注册原生消息主机；macOS/Linux 无需额外配置。若仍失败，请确认 Chrome 已重启且项目路径未变动。</p>
+        <p id="nowSub" class="now-sub"></p>
+        <div class="now-track"><span id="nowProgress"></span></div>
       </div>
-    </section>
 
-    <section class="card token-card">
-      <div class="token-row">
-        <span class="token-label">访问令牌</span>
-        <input id="tokenValue" type="text" readonly placeholder="连接后自动同步" />
-        <button id="copyToken" class="ghost">复制</button>
+      <div class="sec-head">
+        <h2>工具</h2>
+        <span>专注与作息</span>
       </div>
-    </section>
+      <div id="toolList" class="tool-list"></div>
+      <button id="moreTools" class="more-tools" type="button">更多工具 · 喝水、拉伸、下班</button>
 
-    <section class="card">
-      <div class="card-title">
-        <span>宠物形象</span>
+      <div class="sec-head">
+        <h2>宠物</h2>
+        <span id="bondText">还没摸过头</span>
       </div>
-      <div class="field">
-        <div class="field-head">
+      <div class="pet-card">
+        <div class="pet-main">
+          <span class="pet-thumb"><img id="petThumb" src="../pet/assets/pet-capybara.png" alt="" /></span>
+          <span class="pet-info">
+            <strong id="petName">蜜桃水豚</strong>
+            <small>按住它就能拖到别处</small>
+          </span>
+          <button id="openPet" class="btn-sm soft" type="button">显示</button>
+        </div>
+        <div class="size-row">
           <label for="sizeRange">大小</label>
-          <span id="sizeValue" class="field-value">100%</span>
+          <input id="sizeRange" class="slider" type="range" min="100" max="300" step="5" value="100" />
+          <span id="sizeValue" class="size-value">100%</span>
         </div>
-        <input id="sizeRange" class="slider" type="range" min="100" max="300" step="5" value="100" />
-        <div class="slider-scale">
-          <span>100%</span>
-          <span>200%</span>
-          <span>300%</span>
-        </div>
-        <div class="segmented presets" id="sizePresets">
-          <button type="button" data-size="100" class="on">小</button>
-          <button type="button" data-size="150">中</button>
-          <button type="button" data-size="200">大</button>
-          <button type="button" data-size="300">超大</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>形象</label>
-        <div class="segmented" id="skinGroup">
-          <button type="button" data-skin="default">蜜桃水豚</button>
-          <button type="button" data-skin="knight">墨蓝剑客</button>
+        <div class="pet-chips">
+          <div class="segmented small" id="skinGroup">
+            <button type="button" data-skin="default">蜜桃水豚</button>
+            <button type="button" data-skin="knight">墨蓝剑客</button>
+          </div>
+          <div class="mini-presets" id="sizePresets">
+            <button type="button" data-size="100">小</button>
+            <button type="button" data-size="150">中</button>
+            <button type="button" data-size="200">大</button>
+            <button type="button" data-size="300">超大</button>
+          </div>
         </div>
       </div>
-      <div class="field">
-        <label>动效强度</label>
+    </section>
+
+    <section id="pageSettings" class="page" hidden>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>本机桥</h2>
+          <span id="bridgeBadge" class="tag">连接</span>
+        </div>
+        <p id="bridgeHint" class="hint">启动后 Chrome 会拉起本机桥，提醒才能送到宠物。</p>
+        <div class="panel-actions">
+          <button id="toggleBridge" class="primary" type="button">启动本机桥</button>
+          <button id="guideToggle" class="link" type="button">安装引导</button>
+        </div>
+        <div id="setupGuide" class="guide" hidden>
+          <p class="guide-title">按 3 步完成连接</p>
+          <div class="guide-row">
+            <span>1. 复制当前扩展 ID</span>
+            <div class="guide-line">
+              <code id="extensionId">读取中…</code>
+              <button id="copyExtensionId" class="ghost mini" type="button">复制</button>
+            </div>
+          </div>
+          <div class="guide-row">
+            <span>2. 在项目目录运行安装命令</span>
+            <div class="guide-line">
+              <code id="installCommand">npm run install:host -- &lt;扩展ID&gt;</code>
+              <button id="copyInstallCommand" class="ghost mini" type="button">复制</button>
+            </div>
+          </div>
+          <div class="guide-row">
+            <span>3. 重启 Chrome，回到这里点击「启动本机桥」。</span>
+          </div>
+          <p class="guide-note">Windows 会自动注册原生消息主机；macOS / Linux 无需额外配置。若仍失败，确认 Chrome 已重启且项目路径没有变动。</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>访问令牌</h2>
+          <span class="tag">通用通知</span>
+        </div>
+        <div class="token-row">
+          <input id="tokenValue" type="text" readonly placeholder="连接后自动同步" />
+          <button id="copyToken" class="ghost mini" type="button">复制</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>宠物动效</h2>
+        </div>
         <div class="segmented" id="motionGroup">
           <button type="button" data-motion="quiet">安静</button>
           <button type="button" data-motion="normal">标准</button>
           <button type="button" data-motion="lively">活泼</button>
         </div>
-      </div>
-      <p class="hint">形象可随时切换，蜜桃水豚与墨蓝剑客互不覆盖。</p>
-      <p class="hint">拖动滑块实时调整，100% 就是现在的大小，最大 300%。放大时宠物右下角位置不变。</p>
-      <p class="hint" id="bondText">亲密度：还没摸过头，去点点它的脑袋</p>
-    </section>
+      </section>
 
-    <section class="card">
-      <div class="card-title">
-        <span>快捷操作</span>
-      </div>
-      <div class="actions">
-        <button id="openPet" class="primary">打开噼里啪啦</button>
-        <button id="testNotification">测试提醒</button>
-        <button id="openHistory">历史</button>
-      </div>
-      <p id="stateSummary" class="hint">当前没有待处理任务。</p>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>其他</h2>
+        </div>
+        <div class="panel-actions">
+          <button id="testNotification" class="soft" type="button">测试提醒</button>
+          <button id="openHistory" class="soft" type="button">历史</button>
+        </div>
+        <p id="stateSummary" class="hint">当前没有进行中的任务。</p>
+      </section>
     </section>
   </main>
   <script type="module" src="popup.js"></script>

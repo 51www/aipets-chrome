@@ -1,16 +1,23 @@
 import AppKit
 import WebKit
 
-final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
+final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var inputBuffer = Data()
     private var cursorTimer: Timer?
+    private var heartbeatTimer: Timer?
+    // 桥在窗口还没加载完就会推 HUD，先存下来，等 didFinish 再补一次
+    private var pendingHudJSON: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        // 多屏拔插后 NSScreen.main 可能指向已断开的那块屏，宠物会被摆到屏幕外。
+        // 以鼠标所在屏为准，再把窗口夹回可见区域。
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first
+        let screenFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let overlayConfig = readOverlayConfig()
         let startSize = petSizePercent(overlayConfig["petSize"])
         let startMotion = overlayConfig["petMotion"] as? String ?? "normal"
@@ -18,9 +25,11 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         let scale = startSize / 100
         let width: CGFloat = 220 * scale
         let height: CGFloat = 236 * scale
+        let originX = min(max(screenFrame.minX + 18, screenFrame.maxX - width - 18), screenFrame.maxX - width - 8)
+        let originY = min(max(screenFrame.minY + 24, screenFrame.minY + 8), screenFrame.maxY - height - 8)
         let contentRect = NSRect(
-            x: screenFrame.maxX - width - 18,
-            y: screenFrame.minY + 24,
+            x: originX,
+            y: originY,
             width: width,
             height: height
         )
@@ -47,6 +56,7 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         webView.setValue(false, forKey: "drawsBackground")
         webView.layer?.backgroundColor = NSColor.clear.cgColor
         webView.autoresizingMask = [.width, .height]
+        webView.navigationDelegate = self
         window.contentView = webView
 
         let executableDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -70,6 +80,7 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         window.orderFrontRegardless()
         startReadingStdin()
         startCursorWatch()
+        startHeartbeat()
     }
 
     /* 外观配置由本机桥写入，启动时读取 */
@@ -139,6 +150,39 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         true
     }
 
+    /* 心跳：本机桥据此判断宠物是否已在运行，避免重复拉起第二个实例 */
+    private func startHeartbeat() {
+        writeHeartbeat()
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.writeHeartbeat()
+        }
+    }
+
+    private func writeHeartbeat() {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".aipets/overlay-alive.json")
+        let payload: [String: Any] = [
+            "pid": ProcessInfo.processInfo.processIdentifier,
+            "ts": Int64(Date().timeIntervalSince1970 * 1000)
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".aipets/overlay-alive.json")
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopHeartbeat()
+    }
+
     private func startReadingStdin() {
         FileHandle.standardInput.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
@@ -191,11 +235,27 @@ final class PetOverlayApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
             if let skin = message["skin"] as? String {
                 evaluate("window.setPetConfig && window.setPetConfig({skin: \(jsString(skin))})")
             }
+        case "hud":
+            guard
+                let hud = message["hud"],
+                JSONSerialization.isValidJSONObject(hud),
+                let data = try? JSONSerialization.data(withJSONObject: hud),
+                let json = String(data: data, encoding: .utf8)
+            else {
+                return
+            }
+            pendingHudJSON = json
+            evaluate("window.setToolHud && window.setToolHud(\(json))")
         case "close":
             NSApp.terminate(nil)
         default:
             break
         }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let json = pendingHudJSON else { return }
+        webView.evaluateJavaScript("window.setToolHud && window.setToolHud(\(json))")
     }
 
     private func setPetState(_ state: String, label: String = "", progress: Double? = nil, prop: String = "") {

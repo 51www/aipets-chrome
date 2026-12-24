@@ -21,6 +21,14 @@
   --prop-card: #fffaf0;
   --prop-ink: #7b5a44;
 
+  /* 工作状态的小桌面与键盘 */
+  --desk-top: #f7e2c4;
+  --desk-edge: #d8b58a;
+  --kbd-base: #6b5142;
+  --kbd-key: #fff7ec;
+  --kbd-key-edge: #c9a98a;
+  --kbd-hot: #ffc46b;
+
   --state-color: #e6c4a8;
   --state-ink: #9a7458;
   --state-soft: #fdf2e7;
@@ -37,54 +45,7 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-/* 主题：只在 token 层换色，宠物结构不变；剑客是独立骨架，见 skin-knight.css */
-body[data-skin="sakura"] {
-  --fur-1: #ffe1ea;
-  --fur-2: #ffc2d3;
-  --fur-3: #f09bb4;
-  --cream: #fffafc;
-  --blush: #f78ba6;
-  --halo-1: #fff4f8;
-  --halo-2: #ffc6dc;
-  --halo-3: #ec93b6;
-  --halo-off-1: #f8ecf0;
-  --halo-off-2: #e8d2da;
-  --halo-off-3: #cdb2bb;
-  --prop-card: #fff8fa;
-  --prop-ink: #8a5a6a;
-}
-
-body[data-skin="mint"] {
-  --fur-1: #e6f5d4;
-  --fur-2: #c6e2ac;
-  --fur-3: #a2cb84;
-  --cream: #fbfff2;
-  --blush: #f2a0a8;
-  --halo-1: #f4ffe0;
-  --halo-2: #cfe98b;
-  --halo-3: #a6c95c;
-  --halo-off-1: #eef4e2;
-  --halo-off-2: #d6e0c4;
-  --halo-off-3: #b9c4a5;
-  --prop-card: #fbfff4;
-  --prop-ink: #5f6f45;
-}
-
-body[data-skin="sunset"] {
-  --fur-1: #ffcbb2;
-  --fur-2: #f9a98c;
-  --fur-3: #ea8163;
-  --cream: #fff4ed;
-  --blush: #f58a8a;
-  --halo-1: #fff0d8;
-  --halo-2: #ffb168;
-  --halo-3: #e87d3f;
-  --halo-off-1: #f7ead9;
-  --halo-off-2: #e2ccb6;
-  --halo-off-3: #c4ab93;
-  --prop-card: #fff6ef;
-  --prop-ink: #7d4f3c;
-}
+/* 主题：水豚只保留默认蜜桃色板，颜色全部走上面的 token；剑客是独立骨架，见 skin-knight.css */
 
 body[data-state="idle"] {
   --state-color: #cfe0a2;
@@ -949,56 +910,96 @@ body[data-state="thinking"] .halo .rays path {
   animation: rays-flicker 1.9s ease-in-out infinite;
 }
 
-/* ---------- 工作：双手在身前敲打 + 轻微起伏 ---------- */
+/* ---------- 工作：对着小桌面敲键盘 ---------- */
 
-body[data-state="running"] .pose {
-  transform: translateY(1px) rotate(0.8deg);
-}
-
-body[data-state="running"] .breath {
-  animation: work-bob 0.62s ease-in-out infinite;
-}
-
-body[data-state="running"] .arm.left {
-  animation: work-arm-l 0.34s ease-in-out infinite;
-}
-
-body[data-state="running"] .arm.right {
-  animation: work-arm-r 0.34s ease-in-out infinite;
-}
-
-body[data-state="running"] .head {
-  animation: work-nod 0.62s ease-in-out infinite;
-}
-
-body[data-state="running"] .ear.left {
-  animation: ear-flap-l 0.9s ease-in-out infinite;
-}
-
-body[data-state="running"] .ear.right {
-  animation: ear-flap-r 0.9s ease-in-out infinite;
-}
-
-body[data-state="running"] .mouth-smile,
-body[data-state="running"] .mouth-o {
+/* 小桌面和键盘：只在工作状态露出，其余状态透明收起 */
+.typing {
   opacity: 0;
+  transition: opacity 0.22s ease;
 }
 
-body[data-state="running"] .mouth-open {
+body[data-state="running"] .typing {
   opacity: 1;
 }
 
-body[data-state="running"] .mouth-open .m-open {
-  animation: pant 0.95s ease-in-out infinite;
+.desk-shadow {
+  fill: rgba(120, 70, 40, 0.16);
+}
+
+.desk-top {
+  fill: var(--desk-top);
+  stroke: var(--desk-edge);
+  stroke-width: 1.2;
+}
+
+.kbd-base {
+  fill: var(--kbd-base);
+}
+
+.kbd-key {
+  fill: var(--kbd-key);
+  stroke: var(--kbd-key-edge);
+  stroke-width: 0.4;
+}
+
+.kbd-hit {
   transform-box: fill-box;
-  transform-origin: 50% 40%;
+  transform-origin: 50% 50%;
+}
+
+body[data-state="running"] .kbd-hit {
+  animation: kbd-press 0.95s linear infinite;
+}
+
+/* 六颗被敲到的键各错开一点时间，看起来像此起彼伏地按下去 */
+body[data-state="running"] .kbd-hit-l1 { animation-delay: 0s; }
+body[data-state="running"] .kbd-hit-r1 { animation-delay: -0.12s; }
+body[data-state="running"] .kbd-hit-l2 { animation-delay: -0.24s; }
+body[data-state="running"] .kbd-hit-r2 { animation-delay: -0.36s; }
+body[data-state="running"] .kbd-hit-l3 { animation-delay: -0.48s; }
+body[data-state="running"] .kbd-hit-r3 { animation-delay: -0.6s; }
+
+body[data-state="running"] .pose {
+  transform: translateY(1px) rotate(0.6deg);
+}
+
+body[data-state="running"] .breath {
+  animation: work-bob 1.9s ease-in-out infinite;
+}
+
+body[data-state="running"] .arm.left {
+  animation: type-arm-l 0.95s linear infinite;
+}
+
+body[data-state="running"] .arm.right {
+  animation: type-arm-r 0.95s linear infinite;
+  animation-delay: -0.12s;
+}
+
+body[data-state="running"] .head {
+  animation: work-nod 1.9s ease-in-out infinite;
+}
+
+/* 眼睛看着键盘：往下挪一点，不再盯着鼠标 */
+body[data-state="running"] .eyes {
+  transform: translate(0, 2.2px);
+}
+
+/* 专注的小表情：闭嘴，不再张嘴喘气 */
+body[data-state="running"] .mouth-smile {
+  opacity: 1;
+}
+
+body[data-state="running"] .mouth-open,
+body[data-state="running"] .mouth-o {
+  opacity: 0;
 }
 
 body[data-state="running"] .eye-open {
   animation: none;
 }
 
-/* 汗滴只在跑久了才冒 */
+/* 汗滴只在敲久了才冒 */
 body[data-state="running"][data-dwell="2"] .sweat {
   opacity: 1;
 }
@@ -1020,9 +1021,88 @@ body[data-state="running"] .drop.d2 {
   animation-delay: 0.9s;
 }
 
-/* 打字状态下不用速度线 */
+/* 打字状态下不用速度线、耳朵也不一直扇 */
 body[data-state="running"] .lines {
   opacity: 0;
+}
+
+body[data-state="running"] .ear.left,
+body[data-state="running"] .ear.right {
+  animation: none;
+}
+
+/* ---------- 子状态 activity：主状态不变，按「具体在干什么」换道具 / 小动作 ---------- */
+
+/* 活动道具（共享 HUD，浮在头右侧） */
+body[data-activity="read"] .prop-read,
+body[data-activity="command"] .prop-command,
+body[data-activity="web"] .prop-web,
+body[data-activity="mcp"] .prop-mcp,
+body[data-activity="subagent"] .prop-subagent,
+body[data-activity="review"] .prop-review {
+  opacity: 1;
+}
+
+.prop-thin {
+  stroke-width: 1.05;
+}
+
+/* 阅读 / 上网 / 分身 / 整理记忆时离开键盘：藏起小桌面和键盘，手臂停住 */
+body[data-activity="read"] .typing,
+body[data-activity="web"] .typing,
+body[data-activity="subagent"] .typing,
+body[data-activity="compact"] .typing {
+  opacity: 0;
+}
+
+body[data-state="running"][data-activity="read"] .arm.left,
+body[data-state="running"][data-activity="read"] .arm.right,
+body[data-state="running"][data-activity="web"] .arm.left,
+body[data-state="running"][data-activity="web"] .arm.right,
+body[data-state="running"][data-activity="subagent"] .arm.left,
+body[data-state="running"][data-activity="subagent"] .arm.right,
+body[data-state="running"][data-activity="compact"] .arm.left,
+body[data-state="running"][data-activity="compact"] .arm.right {
+  animation: none;
+}
+
+body[data-state="running"][data-activity="read"] .head {
+  animation: none;
+  transform: rotate(1.4deg) translateY(2.2px);
+}
+
+body[data-state="running"][data-activity="read"] .eyes {
+  transform: translate(0, 2.6px);
+}
+
+body[data-state="running"][data-activity="web"] .head {
+  animation: none;
+  transform: rotate(-3deg) translate(1.5px, -1px);
+}
+
+body[data-state="running"][data-activity="subagent"] .head {
+  animation: none;
+  transform: rotate(-2deg) translateY(-1px);
+}
+
+/* 会话开始：待机时抬手打个招呼 */
+body[data-state="idle"][data-activity="session"] .arm.left {
+  animation: wave 0.86s ease-in-out infinite alternate;
+}
+
+/* 会话结束：歪头道别 */
+body[data-state="idle"][data-activity="bye"] .head {
+  transform: rotate(-4deg) translateY(-1px);
+}
+
+/* 等审阅：等待态已有招手，头再轻轻点一下 */
+body[data-state="waiting"][data-activity="review"] .head {
+  animation: review-nod 1.6s ease-in-out infinite;
+}
+
+@keyframes review-nod {
+  0%, 100% { transform: rotate(-7deg) translateY(-1px); }
+  50% { transform: rotate(-4deg) translateY(1px); }
 }
 
 /* ---------- 等待：歪头招手 ---------- */
@@ -1524,13 +1604,13 @@ body[data-state="waiting"] .mark {
 }
 
 @keyframes work-bob {
-  0%, 100% { transform: translateY(0) scale(1.006, 0.997); }
-  50% { transform: translateY(-3px) scale(0.997, 1.006); }
+  0%, 100% { transform: translateY(0) scale(1.004, 0.998); }
+  50% { transform: translateY(-1.4px) scale(0.998, 1.004); }
 }
 
 @keyframes work-nod {
-  0%, 100% { transform: rotate(0.6deg) translateY(0); }
-  50% { transform: rotate(-1.1deg) translateY(1px); }
+  0%, 100% { transform: rotate(1.2deg) translateY(1.2px); }
+  50% { transform: rotate(0.3deg) translateY(2px); }
 }
 
 @keyframes cheer {
@@ -1589,17 +1669,32 @@ body[data-state="waiting"] .mark {
   70% { transform: translateY(-0.8px) rotate(0.6deg); }
 }
 
-/* 打字：两臂收到身前，爪子交替上下敲 */
-@keyframes work-arm-l {
-  0%, 100% { transform: translate(0, 0) rotate(-49deg); }
-  50% { transform: translate(0, -7px) rotate(-53deg); }
+/* 打字：两只爪子落在键盘左右两半，连敲四下、停半拍 */
+@keyframes type-arm-l {
+  0%, 100% { transform: translate(0, 9px) rotate(-45deg); }
+  7% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
+  14% { transform: translate(0, 9px) rotate(-45deg); }
+  21% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
+  28% { transform: translate(0, 9px) rotate(-45deg); }
+  35% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
+  42% { transform: translate(0, 9px) rotate(-45deg); }
+  49% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
+  56%, 100% { transform: translate(0, 9px) rotate(-45deg); }
 }
 
-@keyframes work-arm-r {
-  0%, 100% { transform: translate(0, -7px) rotate(53deg); }
-  50% { transform: translate(0, 0) rotate(49deg); }
+@keyframes type-arm-r {
+  0%, 100% { transform: translate(0, 9px) rotate(45deg); }
+  7% { transform: translate(1.4px, 12.4px) rotate(47deg); }
+  14% { transform: translate(0, 9px) rotate(45deg); }
+  21% { transform: translate(1.4px, 12.4px) rotate(47deg); }
+  28% { transform: translate(0, 9px) rotate(45deg); }
+  35% { transform: translate(1.4px, 12.4px) rotate(47deg); }
+  42% { transform: translate(0, 9px) rotate(45deg); }
+  49% { transform: translate(1.4px, 12.4px) rotate(47deg); }
+  56%, 100% { transform: translate(0, 9px) rotate(45deg); }
 }
 
+/* 守候等状态用的扇耳朵 */
 @keyframes ear-flap-l {
   0%, 100% { transform: rotate(-6deg); }
   50% { transform: rotate(-20deg) translateY(2px); }
@@ -1608,6 +1703,12 @@ body[data-state="waiting"] .mark {
 @keyframes ear-flap-r {
   0%, 100% { transform: rotate(6deg); }
   50% { transform: rotate(20deg) translateY(2px); }
+}
+
+/* 键帽被按下：下沉一点并亮一下 */
+@keyframes kbd-press {
+  0%, 12%, 100% { transform: translateY(0); fill: var(--kbd-key); }
+  6% { transform: translateY(0.85px); fill: var(--kbd-hot); }
 }
 
 @keyframes pant {
@@ -2019,12 +2120,13 @@ body[data-dozing="1"] .zzz {
 
 /* 工作超过 18s：敲得更急 */
 body[data-state="running"][data-dwell="1"] .breath {
-  animation-duration: 0.46s;
+  animation-duration: 1.5s;
 }
 
 body[data-state="running"][data-dwell="1"] .arm.left,
-body[data-state="running"][data-dwell="1"] .arm.right {
-  animation-duration: 0.24s;
+body[data-state="running"][data-dwell="1"] .arm.right,
+body[data-state="running"][data-dwell="1"] .kbd-hit {
+  animation-duration: 0.74s;
 }
 
 body[data-state="running"][data-dwell="1"] .halo {
@@ -2033,12 +2135,13 @@ body[data-state="running"][data-dwell="1"] .halo {
 
 /* 工作超过 45s：敲到飞起 + 冒汗 + 偷看 */
 body[data-state="running"][data-dwell="2"] .breath {
-  animation-duration: 0.38s;
+  animation-duration: 1.2s;
 }
 
 body[data-state="running"][data-dwell="2"] .arm.left,
-body[data-state="running"][data-dwell="2"] .arm.right {
-  animation-duration: 0.2s;
+body[data-state="running"][data-dwell="2"] .arm.right,
+body[data-state="running"][data-dwell="2"] .kbd-hit {
+  animation-duration: 0.56s;
 }
 
 body[data-state="running"][data-dwell="2"] .act-head {

@@ -16,18 +16,6 @@
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-body[data-skin="mint"] {
-  --fur: #c6e2ac;
-  --fur-deep: #a4cd86;
-  --cream: #fbfff2;
-}
-
-body[data-skin="sunset"] {
-  --fur: #f9a98c;
-  --fur-deep: #ef8a6b;
-  --cream: #fff4ed;
-}
-
 /* 待机时芽苞是一颗嫩绿小芽，忙碌后随状态变色 */
 body[data-state="idle"] {
   --state-color: #cfe0a2;

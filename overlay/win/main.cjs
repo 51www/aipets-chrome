@@ -150,7 +150,7 @@ function createWindow() {
 
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setMenuBarVisibility(false);
-  const startSkin = ['default', 'sakura', 'mint', 'sunset', 'knight'].includes(config.petSkin) ? config.petSkin : 'default';
+  const startSkin = ['default', 'knight'].includes(config.petSkin) ? config.petSkin : 'default';
   win.loadFile(PET_PAGE, { query: { float: '1', size: startSize, motion: startMotion, skin: startSkin } });
 
   win.webContents.on('did-finish-load', () => {

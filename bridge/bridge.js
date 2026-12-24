@@ -25,6 +25,7 @@ let lastPetState = 'idle';
 let lastPetLabel = '';
 let lastPetProgress = null;
 let lastPetProp = '';
+let lastPetActivity = '';
 let lastHud = null;
 let staleTimer = null;
 // 静默兜底：Agent 忘了收尾时，running/thinking 静默太久自动回 idle，避免宠物永远在“干活”
@@ -156,7 +157,7 @@ function handleTranscriptLine(line) {
     if (!INTERACTIVE_TOOL_NAMES.has(name.toLowerCase())) return;
     if (entry.callId) transcript.pending.add(entry.callId);
     log(`确认卡片已弹出：${name}`);
-    setPetState('waiting', '等你确认');
+    setPetState('waiting', '等你确认', { activity: 'permission' });
     return;
   }
 
@@ -178,12 +179,14 @@ function setPetState(state, label, extras = {}) {
     lastPetProgress = null;
   }
   lastPetProp = typeof extras.prop === 'string' ? extras.prop : lastPetProp;
+  lastPetActivity = typeof extras.activity === 'string' ? extras.activity.slice(0, 16) : '';
   sendOverlay({
     type: 'state',
     state,
     label: lastPetLabel,
     progress: lastPetProgress,
-    prop: lastPetProp
+    prop: lastPetProp,
+    activity: lastPetActivity
   });
 }
 
@@ -289,11 +292,12 @@ function writeHudFile(hud) {
   }
 }
 
-function writeOverlayState(state, label, progress = null, prop = '') {
+function writeOverlayState(state, label, progress = null, prop = '', activity = '') {
   const payload = { state, ts: Date.now() };
   if (label) payload.label = String(label).slice(0, 12);
   if (Number.isFinite(progress)) payload.progress = Math.min(1, Math.max(0, progress));
   if (prop) payload.prop = String(prop).slice(0, 12);
+  if (activity) payload.activity = String(activity).slice(0, 16);
   const text = JSON.stringify(payload);
   const tmp = `${OVERLAY_STATE_FILE}.tmp`;
   try {
@@ -323,7 +327,7 @@ function normalizePetSize(value) {
   return Math.min(300, Math.max(100, Math.round(numeric / 5) * 5));
 }
 
-const PET_SKINS = new Set(['default', 'sakura', 'mint', 'sunset', 'knight']);
+const PET_SKINS = new Set(['default', 'knight']);
 
 function normalizeOverlayConfig(input = {}) {
   return {
@@ -354,7 +358,7 @@ function writeOverlayConfig(input = {}) {
 
 function sendOverlay(message) {
   if (message?.type === 'state' && typeof message.state === 'string') {
-    writeOverlayState(message.state, message.label, message.progress, message.prop);
+    writeOverlayState(message.state, message.label, message.progress, message.prop, message.activity);
     armStaleWatchdog(message.state);
   }
   if (!overlayProcess?.stdin?.writable) return false;
@@ -440,7 +444,7 @@ async function startOverlay() {
 
   // 已有手动启动的悬浮窗（心跳新鲜）就直接复用，避免拉起第二个实例
   if (overlayIsAlive()) {
-    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp, activity: lastPetActivity });
     if (lastHud) sendOverlay({ type: 'hud', hud: lastHud });
     log('检测到已运行的悬浮宠物，直接复用');
     return true;
@@ -485,7 +489,7 @@ async function startOverlay() {
 
     // 启动后补一次外观配置：URL 参数可能没带上最新皮肤，stdin 这条链路最可靠
     sendOverlay({ type: 'config', config: readOverlayConfig() });
-    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
+    sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp, activity: lastPetActivity });
     if (lastHud) sendOverlay({ type: 'hud', hud: lastHud });
     log('悬浮宠物已启动');
     return true;
@@ -588,7 +592,8 @@ async function handleNativeMessage(message) {
         if (Number.isFinite(message.progress)) lastPetProgress = Number(message.progress);
         else if (!BUSY_STATES.has(lastPetState)) lastPetProgress = null;
         if (typeof message.prop === 'string') lastPetProp = message.prop;
-        sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp });
+        lastPetActivity = typeof message.activity === 'string' ? message.activity.slice(0, 16) : '';
+        sendOverlay({ type: 'state', state: lastPetState, label: lastPetLabel, progress: lastPetProgress, prop: lastPetProp, activity: lastPetActivity });
       }
       break;
     case 'PET_CONFIG': {
@@ -721,13 +726,14 @@ async function handleRequest(request, response) {
 
   queueEvent(event);
   watchTranscript(input?.transcriptPath);
-  setPetState(event.state, event.label, { progress: event.progress, prop: event.prop });
+  setPetState(event.state, event.label, { progress: event.progress, prop: event.prop, activity: event.activity });
   const delivered = sendToExtension({ type: 'TASK_EVENT', payload: event });
   sendJson(response, 200, {
     ok: true,
     taskId: event.taskId,
     queued: !delivered,
-    state: event.state
+    state: event.state,
+    activity: event.activity
   });
 }
 

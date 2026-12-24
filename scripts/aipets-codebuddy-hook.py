@@ -47,7 +47,42 @@ HOOK_LOG_LIMIT = 256 * 1024
 # 不能当成「需要确认」——否则每 60 秒空闲就会让宠物自己跳到 waiting。
 WAITING_NOTIFICATIONS = {"permission_prompt", "elicitation_dialog"}
 INTERACTIVE_TOOLS = {"AskUserQuestion", "ask_followup_question", "ExitPlanMode"}
+# 子状态 activity：主状态不变，按工具名/事件细分「在干什么」
+TOOL_ACTIVITIES = {
+    "read": "read",
+    "ls": "read",
+    "glob": "read",
+    "grep": "read",
+    "notebookread": "read",
+    "listdir": "read",
+    "edit": "write",
+    "write": "write",
+    "multiedit": "write",
+    "notebookedit": "write",
+    "strreplace": "write",
+    "bash": "command",
+    "runcommand": "command",
+    "terminal": "command",
+    "executecommand": "command",
+    "websearch": "web",
+    "webfetch": "web",
+    "task": "subagent",
+    "agent": "subagent",
+    "askuserquestion": "ask",
+    "ask_followup_question": "ask",
+    "exitplanmode": "ask",
+}
 PROCESS_STARTED_AT = time.time()
+
+
+def activity_for_tool(name):
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    lowered = raw.lower()
+    if lowered.startswith("mcp__"):
+        return "mcp"
+    return TOOL_ACTIVITIES.get(lowered, "")
 
 
 def emit_continue():
@@ -210,15 +245,16 @@ def clean_text(value, fallback, limit=MAX_TITLE):
     return text[:limit] or fallback
 
 
-def append_hook_log(event_name, tool_name, state, message):
+def append_hook_log(event_name, tool_name, state, message, activity=""):
     """每次上报留一行痕迹，方便排查「宠物没变」；设置 AIPETS_HOOK_LOG=0 可关闭。"""
     if not log_enabled():
         return
-    append_line("{} event={} tool={} state={} run_ms={} msg={}\n".format(
+    append_line("{} event={} tool={} state={} activity={} run_ms={} msg={}\n".format(
         time.strftime("%Y-%m-%d %H:%M:%S"),
         event_name or "-",
         tool_name or "-",
         state,
+        activity or "-",
         int((time.time() - PROCESS_STARTED_AT) * 1000),
         message,
     ))
@@ -298,22 +334,37 @@ def decide(event, sessions):
         title = clean_text(event.get("prompt"), "CodeBuddy 任务")
         entry = new_task(session_id, title)
         sessions[session_id] = entry
-        return entry, "thinking", "开始分析：{}".format(title), False
+        return entry, "thinking", "开始分析：{}".format(title), False, "plan"
 
     if name == "SessionStart":
         entry = new_task(session_id, "会话启动")
         entry["terminal"] = True
         sessions[session_id] = entry
-        return entry, "idle", "会话已启动", True
+        return entry, "idle", "会话已启动", True, "session"
 
     if name == "SessionEnd":
         entry = new_task(session_id, "CodeBuddy 任务") if not entry else entry
         entry["terminal"] = True
         sessions[session_id] = entry
-        return entry, "idle", "会话已结束", True
+        return entry, "idle", "会话已结束", True, "bye"
 
     if name == "PreCompact":
-        return None
+        # 上下文压缩期间临时演「整理行囊」，状态保持压缩前的样子，压缩完再恢复
+        if not entry or entry.get("terminal"):
+            return None
+        prev_state = entry.get("state") if entry.get("state") in ("thinking", "running") else "running"
+        entry["prev_state"] = prev_state
+        entry["prev_activity"] = entry.get("activity") or ""
+        return entry, prev_state, "正在压缩上下文", False, "compact"
+
+    if name == "PostCompact":
+        if not entry or entry.get("terminal"):
+            return None
+        prev_state = entry.get("prev_state") or entry.get("state") or "running"
+        prev_activity = entry.get("prev_activity") or ""
+        entry.pop("prev_state", None)
+        entry.pop("prev_activity", None)
+        return entry, prev_state, "上下文已整理", False, prev_activity
 
     if name == "Notification":
         dump_notification(event)
@@ -322,33 +373,42 @@ def decide(event, sessions):
         log("Notification type={} message={}".format(notification_type, message[:80]))
         if notification_type not in WAITING_NOTIFICATIONS:
             return None
+        activity = "permission" if notification_type == "permission_prompt" else "ask"
         entry = ensure_entry(session_id, sessions, message)
-        return entry, "waiting", message, False
+        return entry, "waiting", message, False, activity
 
     if name == "Stop":
         if not entry or entry.get("terminal"):
             return None
         entry["terminal"] = True
-        return entry, "success", "任务已完成", True
+        return entry, "success", "任务已完成", True, "done"
+
+    if name == "SubagentStop":
+        # 子代理收工不代表整轮结束：主代理通常还在跑，只闪一下「子任务完成」
+        if not entry or entry.get("terminal"):
+            return None
+        current_state = entry.get("state") if entry.get("state") in ("thinking", "running", "waiting") else "running"
+        return entry, current_state, "子代理已完成", False, "task"
 
     if name in ("PreToolUse", "PostToolUse"):
         entry = ensure_entry(session_id, sessions, "CodeBuddy 任务")
         tool = clean_text(event.get("tool_name"), "工具", 40)
         interactive = is_interactive_tool(tool)
+        activity = activity_for_tool(event.get("tool_name"))
         if name == "PreToolUse":
             # 注意：CodeBuddy 的交互卡片在弹出时不发 Hook，PreToolUse 是用户点完才补发的，
             # 所以这里不能报 waiting（否则会「点完才显示待确认」），卡片等待由本机桥盯转录负责。
-            return entry, "running", "调用工具 {}".format(tool), False
+            return entry, "running", "调用工具 {}".format(tool), False, activity
         failed, detail = tool_failure(event.get("tool_response"))
         if failed:
             entry["terminal"] = True
-            return entry, "error", "工具 {} 失败：{}".format(tool, detail), True
+            return entry, "error", "工具 {} 失败：{}".format(tool, detail), True, ""
         if interactive and interaction_declined(event.get("tool_response")):
             entry["terminal"] = True
-            return entry, "idle", "已取消：{}".format(tool), True
+            return entry, "idle", "已取消：{}".format(tool), True, ""
         if interactive:
-            return entry, "running", "已收到确认，继续执行", False
-        return entry, "running", "工具 {} 已完成".format(tool), False
+            return entry, "running", "已收到确认，继续执行", False, activity
+        return entry, "running", "工具 {} 已完成".format(tool), False, activity
 
     return None
 
@@ -378,7 +438,7 @@ def post_json(port, payload):
     return b"".join(chunks).decode("utf-8", "replace")
 
 
-def report(task_id, state, title, message, transcript_path=None):
+def report(task_id, state, title, message, transcript_path=None, activity=""):
     config = load_json(CONFIG_PATH, {})
     token = os.environ.get("AIPETS_TOKEN") or config.get("token")
     if not token:
@@ -399,6 +459,9 @@ def report(task_id, state, title, message, transcript_path=None):
         "message": message,
         "ts": int(time.time()),
     }
+    # 子状态 activity：具体在干什么（读文件 / 写代码 / 跑命令…），旧版桥会忽略未知字段
+    if activity:
+        payload["activity"] = activity
     # 会话转录路径给本机桥，用来在确认卡片弹出（而不是点击后）就切到待确认
     if isinstance(transcript_path, str) and transcript_path:
         payload["transcriptPath"] = transcript_path
@@ -420,14 +483,18 @@ def main():
         session_id = str(event.get("session_id") or "unknown")
         sessions = read_sessions()
         result = decide(event, sessions)
+        if result:
+            entry, state, message, _terminal, activity = result
+            entry["state"] = state
+            entry["activity"] = activity
         write_sessions(sessions, session_id)
         if result:
-            entry, state, message, _terminal = result
             append_hook_log(
                 event.get("hook_event_name"),
                 event.get("tool_name"),
                 state,
                 message,
+                activity,
             )
             report(
                 entry["taskId"],
@@ -435,6 +502,7 @@ def main():
                 entry["title"],
                 message,
                 event.get("transcript_path"),
+                activity,
             )
     except BaseException as exc:
         log("处理 Hook 失败：{}".format(exc))

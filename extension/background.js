@@ -1,6 +1,7 @@
 import {
   DEFAULT_CONFIG,
   HISTORY_LIMIT,
+  SUPPORTED_ACTIVITIES,
   SUPPORTED_STATES,
   activeCount,
   badgeCount,
@@ -483,11 +484,15 @@ async function handleTaskEvent(input) {
   const ts = normalizeTs(input.ts);
   const existing = tasks[input.taskId];
 
+  const activity = typeof input.activity === 'string' && SUPPORTED_ACTIVITIES.has(input.activity)
+    ? input.activity
+    : '';
+
   if (existing && ts < existing.ts) {
     return;
   }
 
-  if (existing && ts === existing.ts && existing.state === input.state && existing.message === input.message) {
+  if (existing && ts === existing.ts && existing.state === input.state && existing.message === input.message && (existing.activity || '') === activity) {
     return;
   }
 
@@ -512,6 +517,7 @@ async function handleTaskEvent(input) {
     state: input.state,
     label: input.label || '',
     prop: input.prop || existing?.prop || '',
+    activity,
     title: input.title || '未命名任务',
     message: input.message || '',
     progress: typeof input.progress === 'number' ? input.progress : existing?.progress ?? null,
@@ -532,6 +538,7 @@ async function handleTaskEvent(input) {
     title: task.title,
     state: task.state,
     message: task.message,
+    activity: task.activity || '',
     level: task.level,
     ts: task.ts,
     startedAt: task.startedAt,
@@ -545,7 +552,7 @@ async function handleTaskEvent(input) {
 
   await refreshIndicators(tasks);
   await updateIconForState(task.state, tasks);
-  await notifyPet(task.state, { label: task.label, progress: task.progress, prop: task.prop });
+  await notifyPet(task.state, { label: task.label, progress: task.progress, prop: task.prop, activity: task.activity });
 
   if (shouldNotify(config, task.state, task.level)) {
     await createNotification(task);
@@ -670,7 +677,8 @@ async function notifyPet(state, extra = {}) {
       state,
       label: extra.label || '',
       progress: Number.isFinite(extra.progress) ? extra.progress : undefined,
-      prop: extra.prop || ''
+      prop: extra.prop || '',
+      activity: extra.activity || ''
     });
   } catch {
   }
@@ -963,6 +971,7 @@ async function handleExtensionMessage(message) {
         label: task?.label || '',
         progress: typeof task?.progress === 'number' ? task.progress : undefined,
         prop: task?.prop || '',
+        activity: task?.activity || '',
         config,
         hud: getLastHud()
       };

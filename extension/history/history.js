@@ -1,4 +1,4 @@
-import { formatDuration, formatTime, sourceLabel, stateLabel } from '../shared.js';
+import { activityLabel, formatDuration, formatTime, sourceLabel, stateLabel } from '../shared.js';
 
 const list = document.querySelector('#historyList');
 const clearButton = document.querySelector('#clearHistory');
@@ -56,7 +56,8 @@ function renderHistory(history) {
     const meta = document.createElement('div');
     meta.className = 'history-meta';
     const duration = item.durationText || (item.duration === null ? '进行中' : formatDuration(item.duration));
-    meta.textContent = `${sourceLabel(item.source)} · ${formatTime(item.ts || item.endedAt)} · 耗时 ${duration}`;
+    const activity = activityLabel(item.activity);
+    meta.textContent = `${sourceLabel(item.source)} · ${formatTime(item.ts || item.endedAt)} · 耗时 ${duration}${activity ? ` · ${activity}` : ''}`;
 
     card.append(titleRow, meta);
 

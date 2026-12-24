@@ -645,6 +645,8 @@ function applyPose() {
   else if (state === 'success') pose = 'win';
   else if (state === 'error') pose = 'sad';
   else if (state === 'waiting') pose = 'wave';
+  // activity 只在状态默认姿态上做叠加：比如 running + read → 坐下翻看
+  if (activity && ACTIVITY_POSE[activity]) pose = ACTIVITY_POSE[activity];
   if (pose === 'idle') pose = idleVariant();
   if (poseHold && Date.now() < poseHold.until && !dozing) pose = poseHold.name;
   else if (poseHold) poseHold = null;
@@ -729,6 +731,54 @@ function send(message) {
 let state = 'idle';
 let successTimer = null;
 let holdState = false;
+
+/* ---------- activity 子状态：主状态不变，说明「具体在干什么」 ----------
+   由 /notify 的 activity 字段带过来（hook 按事件 / 工具名推断），不带就清掉。 */
+let activity = '';
+let activityTimer = null;
+const ACTIVITIES = new Set([
+  'session', 'plan',
+  'read', 'write', 'command', 'web', 'subagent', 'mcp',
+  'ask', 'permission', 'review',
+  'compact', 'task', 'done', 'bye'
+]);
+// 一次性动作：演完自动收回（会话开始、子任务完成、压缩整理、会话结束）
+const TRANSIENT_ACTIVITY = { session: 1800, task: 2000, compact: 2600, bye: 3000 };
+// 剑客皮肤：activity 覆盖状态默认姿态
+const ACTIVITY_POSE = {
+  session: 'wave',
+  plan: 'think',
+  read: 'sit',
+  write: 'run',
+  command: 'run',
+  web: 'lookback',
+  subagent: 'draw',
+  mcp: 'run',
+  ask: 'wave',
+  permission: 'wave',
+  review: 'wave',
+  compact: 'wipe',
+  task: 'win',
+  done: 'win',
+  bye: 'leave'
+};
+// 气泡里按 activity 换词，比只写「正在执行…」更贴切
+const ACTIVITY_CAPTION = {
+  session: ['开始干活啦～', '会话已启动'],
+  plan: ['让我想想…', '理一下思路'],
+  read: ['翻开看看…', '读一下文件…'],
+  write: ['开干啦！', '正在执行…', '嗒嗒嗒…'],
+  command: ['跑个命令…', '终端执行中…'],
+  web: ['查查资料…', '上网找找…'],
+  subagent: ['叫上帮手…', '分头去办…'],
+  mcp: ['调用工具…'],
+  ask: ['想问问你…'],
+  permission: ['等你授权…', '等你确认～'],
+  review: ['等你过目…', '看一下这里'],
+  compact: ['整理一下记忆…'],
+  task: ['这块完事了！', '搞定一小步'],
+  bye: ['先收工啦～', '回头见']
+};
 
 /* 状态切换时的过渡动作：给 #pet 一段几百毫秒的形变，避免"啪"地一下换姿势 */
 const TRANSITIONS = {
@@ -816,6 +866,32 @@ function setState(next, options = {}) {
     successTimer = null;
   }
 
+  // activity 子状态：可选，未知值直接忽略；不带就清空，避免粘在上一个动作上
+  const nextActivity = typeof options?.activity === 'string' && ACTIVITIES.has(options.activity)
+    ? options.activity
+    : '';
+  activity = nextActivity;
+  if (activityTimer) {
+    clearTimeout(activityTimer);
+    activityTimer = null;
+  }
+  if (activity) {
+    root.dataset.activity = activity;
+    const holdMs = TRANSIENT_ACTIVITY[activity];
+    if (holdMs) {
+      activityTimer = setTimeout(() => {
+        if (activity !== nextActivity) return;
+        activity = '';
+        activityTimer = null;
+        delete root.dataset.activity;
+        applyPose();
+        setCaption(state, null, true);
+      }, holdMs);
+    }
+  } else if (root.dataset.activity) {
+    delete root.dataset.activity;
+  }
+
   // 连续成功：120 秒内再次成功算一次连击
   if (state === 'success') {
     const now = Date.now();
@@ -847,7 +923,7 @@ function setState(next, options = {}) {
   if (sign) {
     sign.textContent = state === 'success' && combo >= 2 ? `连击 ×${combo}` : STATE_COPY[state].sign;
   }
-  setCaption(state);
+  setCaption(state, activity && ACTIVITY_CAPTION[activity] ? ACTIVITY_CAPTION[activity] : undefined);
   setSourceTag(state, typeof options?.label === 'string' ? options.label : '');
   setProp(typeof options?.prop === 'string' ? options.prop : '', false);
 
@@ -1158,6 +1234,7 @@ async function load() {
   }
 
   const previewState = params.get('state');
+  const previewActivity = params.get('activity');
 
   if (chromeApi) {
     const [stateResponse, statusResponse] = await Promise.all([
@@ -1185,9 +1262,9 @@ async function load() {
   if (params.get('skin')) root.dataset.skin = params.get('skin');
   if (params.get('hour')) forceHour = Number(params.get('hour'));
 
-  if (previewState) {
+  if (previewState || previewActivity) {
     holdState = true;
-    setState(previewState);
+    setState(previewState || 'running', { activity: previewActivity || '' });
     if (connectionText) connectionText.textContent = '预览';
   }
 
@@ -1209,7 +1286,8 @@ if (chromeApi) {
       setState(message.state, {
         label: message.label,
         progress: message.progress,
-        prop: message.prop
+        prop: message.prop,
+        activity: message.activity
       });
     }
 
@@ -1217,7 +1295,8 @@ if (chromeApi) {
       setState(message.task.state, {
         label: message.task.label,
         progress: message.task.progress,
-        prop: message.task.prop
+        prop: message.task.prop,
+        activity: message.task.activity
       });
     }
 
@@ -1482,6 +1561,7 @@ window.setPetDozing = (on) => {
   }
 };
 window.getPetPats = () => pats;
+window.getPetActivity = () => activity;
 window.setPetFx = (mode) => fx.setMode(mode);
 window.setPetMood = (name, ms = 0) => setMood(name, ms, true);
 window.setPetProgress = (value) => setProgress(value);
@@ -1510,9 +1590,9 @@ window.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || data.type !== 'aipets-demo') return;
 
-  if (data.state) {
+  if (data.state || typeof data.activity === 'string') {
     holdState = true;
-    setState(data.state);
+    setState(data.state || state, { activity: typeof data.activity === 'string' ? data.activity : '' });
   }
 
   if (data.size || data.motion) {

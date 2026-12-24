@@ -8,28 +8,28 @@
 
 ## 事件映射
 
-| Hook 事件 | 上报 state | 说明 |
-|---|---|---|
-| `SessionStart` | `idle` | 会话创建后、第一个对话前；任务标记为终态，等下一条 Prompt 开新任务 |
-| `UserPromptSubmit` | `thinking` | 用户提交任务，标题取 prompt 前 60 字 |
-| `PreToolUse` | `running` | 工具即将执行 |
-| `PostToolUse` | `running` / `error` / `idle` | 工具完成报 running；失败报 error；交互工具被拒绝报 idle |
-| `Notification` | `waiting` / `success` | 见下方通知类型 |
-| `Stop` | `success` / `idle` | 任务结束；若处于 `waiting`（用户在确认卡片上取消）则报 idle |
+| Hook 事件 | 上报 state | activity | 说明 |
+|---|---|---|---|
+| `SessionStart` | `idle` | `session` | 会话创建后、第一个对话前；任务标记为终态，等下一条 Prompt 开新任务 |
+| `UserPromptSubmit` | `thinking` | `plan` | 用户提交任务，标题取 prompt 前 60 字 |
+| `PreToolUse` | `running` | 按工具名 | 工具即将执行 |
+| `PostToolUse` | `running` / `error` / `idle` | 按工具名；失败/取消为空 | 工具完成报 running；失败报 error；交互工具被拒绝报 idle |
+| `Notification` | `waiting` / `success` / `idle` | `ask` / `review` / `done` | 见下方通知类型 |
+| `Stop` | `success` / `idle` | `done` / 空 | 任务结束；若处于 `waiting`（用户在确认卡片上取消）则报 idle |
 
-Trae 只提供这六类事件，没有 `SessionEnd`、`PreCompact`，脚本收到其他事件名会直接忽略。
+Trae 只提供这六类事件，没有 `SessionEnd`、`PreCompact`、`SubagentStop`，脚本收到其他事件名会直接忽略；也拿不到 `task / compact / bye` 子状态。工具名到 activity 的映射与 CodeBuddy 脚本相同（额外包含 Trae 的 `LS`→`read`、`RunCommand`→`command`）。
 
 ### Notification 类型
 
 Trae 的 `Notification` 会直接给出 `notification_type`，这是它和 CodeBuddy 最大的差别：
 
-| `notification_type` | 触发时机 | 上报 |
-|---|---|---|
-| `permission_prompt` | 工具调用「本可需要确认」时发送（权限弹窗、PreToolUse 返回 ask、带 `dangerouslyDisableSandbox` 等） | 忽略（见下方说明） |
-| `ask_user_question` | 智能体需要用户补充信息（提问卡片） | `waiting` |
-| `document_review` | Plan / Spec 工作流的文档审阅 | `waiting` |
-| `browser_interaction` | 浏览器交互等待 | `waiting` |
-| `idle_prompt` | 智能体已完成当前任务 | `success`（仅当任务未处于终态） |
+| `notification_type` | 触发时机 | 上报 state | activity |
+|---|---|---|---|
+| `permission_prompt` | 工具调用「本可需要确认」时发送（权限弹窗、PreToolUse 返回 ask、带 `dangerouslyDisableSandbox` 等） | 忽略（见下方说明） | — |
+| `ask_user_question` | 智能体需要用户补充信息（提问卡片） | `waiting` | `ask` |
+| `document_review` | Plan / Spec 工作流的文档审阅 | `waiting` | `review` |
+| `browser_interaction` | 浏览器交互等待 | `waiting` | `review` |
+| `idle_prompt` | 智能体已完成当前任务 | `success`（仅当任务未处于终态） | `done` |
 
 `permission_prompt` 不报 `waiting`：本机实测 Trae 会对 `dangerouslyDisableSandbox` 之类的 RunCommand 发这条通知（message 为 `Tool execution requires confirmation`），但批准由权限规则直接完成，命令在通知发出的那一刻就开始执行——`winget search` 那次 `PostToolUse` 与通知时刻恰好相差 120.012 秒，等于命令 timeout，中间没有任何点击等待。按 `waiting` 处理会让宠物在无交互时误报待确认。真正会阻塞等待用户的是 `ask_user_question` / `document_review` / `browser_interaction` 三类。
 

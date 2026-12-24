@@ -69,7 +69,47 @@ WAITING_MESSAGES = {
     "browser_interaction": "等待你操作浏览器",
 }
 INTERACTIVE_TOOLS = {"AskUserQuestion"}
+# 子状态 activity：主状态不变，按工具名 / 通知类型细分「在干什么」
+TOOL_ACTIVITIES = {
+    "read": "read",
+    "ls": "read",
+    "glob": "read",
+    "grep": "read",
+    "notebookread": "read",
+    "listdir": "read",
+    "edit": "write",
+    "write": "write",
+    "multiedit": "write",
+    "notebookedit": "write",
+    "strreplace": "write",
+    "bash": "command",
+    "runcommand": "command",
+    "terminal": "command",
+    "executecommand": "command",
+    "websearch": "web",
+    "webfetch": "web",
+    "task": "subagent",
+    "agent": "subagent",
+    "askuserquestion": "ask",
+    "ask_followup_question": "ask",
+    "exitplanmode": "ask",
+}
+NOTIFICATION_ACTIVITIES = {
+    "ask_user_question": "ask",
+    "document_review": "review",
+    "browser_interaction": "review",
+}
 PROCESS_STARTED_AT = time.time()
+
+
+def activity_for_tool(name):
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    lowered = raw.lower()
+    if lowered.startswith("mcp__"):
+        return "mcp"
+    return TOOL_ACTIVITIES.get(lowered, "")
 
 
 def emit_continue():
@@ -227,15 +267,16 @@ def clean_text(value, fallback, limit=MAX_TITLE):
     return text[:limit] or fallback
 
 
-def append_hook_log(event_name, tool_name, state, message):
+def append_hook_log(event_name, tool_name, state, message, activity=""):
     """每次上报留一行痕迹，方便排查「宠物没变」；设置 AIPETS_HOOK_LOG=0 可关闭。"""
     if not log_enabled():
         return
-    append_line("{} event={} tool={} state={} run_ms={} msg={}\n".format(
+    append_line("{} event={} tool={} state={} activity={} run_ms={} msg={}\n".format(
         time.strftime("%Y-%m-%d %H:%M:%S"),
         event_name or "-",
         tool_name or "-",
         state,
+        activity or "-",
         int((time.time() - PROCESS_STARTED_AT) * 1000),
         message,
     ))
@@ -313,8 +354,8 @@ def tool_failure(response):
 def completion_state(entry):
     """等待确认后直接结束通常是用户取消，报 idle 比 success 更贴近事实。"""
     if entry.get("state") == "waiting":
-        return "idle", "已取消或结束"
-    return "success", "任务已完成"
+        return "idle", "已取消或结束", ""
+    return "success", "任务已完成", "done"
 
 
 def decide(event, sessions):
@@ -326,13 +367,13 @@ def decide(event, sessions):
         title = clean_text(event.get("prompt"), "Trae 任务")
         entry = new_task(title)
         sessions[session_id] = entry
-        return entry, "thinking", "开始分析：{}".format(title)
+        return entry, "thinking", "开始分析：{}".format(title), "plan"
 
     if name == "SessionStart":
         entry = new_task("会话启动")
         entry["terminal"] = True
         sessions[session_id] = entry
-        return entry, "idle", "会话已启动"
+        return entry, "idle", "会话已启动", "session"
 
     if name == "Notification":
         dump_notification(event)
@@ -350,14 +391,14 @@ def decide(event, sessions):
                 # 状态文件写不进去（例如 Hook 在沙箱里运行）时也必须收尾，否则宠物停在 running
                 entry = new_task("Trae 任务")
             entry["terminal"] = True
-            state, message = completion_state(entry)
-            return entry, state, message
+            state, message, activity = completion_state(entry)
+            return entry, state, message, activity
         if notification_type not in WAITING_NOTIFICATIONS:
             return None
         fallback = WAITING_MESSAGES.get(notification_type, "需要你确认或输入")
         message = clean_text(event.get("message"), fallback, 160)
         entry = ensure_entry(session_id, sessions, fallback)
-        return entry, "waiting", message
+        return entry, "waiting", message, NOTIFICATION_ACTIVITIES.get(notification_type, "")
 
     if name == "Stop":
         if entry and entry.get("terminal"):
@@ -366,27 +407,28 @@ def decide(event, sessions):
             # 状态文件写不进去（例如 Hook 在沙箱里运行）时也必须收尾，否则宠物停在 running
             entry = new_task("Trae 任务")
         entry["terminal"] = True
-        state, message = completion_state(entry)
-        return entry, state, message
+        state, message, activity = completion_state(entry)
+        return entry, state, message, activity
 
     if name in ("PreToolUse", "PostToolUse"):
         entry = ensure_entry(session_id, sessions, "Trae 任务")
         tool = clean_text(event.get("tool_name"), "工具", 40)
         interactive = is_interactive_tool(tool)
+        activity = activity_for_tool(event.get("tool_name"))
         if name == "PreToolUse":
             # 交互卡片的等待由 Notification 的 permission_prompt / ask_user_question 上报，
             # 这里只表示工具即将执行（用户点确认后紧跟着的 PostToolUse 会再刷成 running）。
-            return entry, "running", "调用工具 {}".format(tool)
+            return entry, "running", "调用工具 {}".format(tool), activity
         failed, detail = tool_failure(event.get("tool_response"))
         if failed:
             entry["terminal"] = True
-            return entry, "error", "工具 {} 失败：{}".format(tool, detail)
+            return entry, "error", "工具 {} 失败：{}".format(tool, detail), ""
         if interactive and interaction_declined(event.get("tool_response")):
             entry["terminal"] = True
-            return entry, "idle", "已取消：{}".format(tool)
+            return entry, "idle", "已取消：{}".format(tool), ""
         if interactive:
-            return entry, "running", "已收到确认，继续执行"
-        return entry, "running", "工具 {} 已完成".format(tool)
+            return entry, "running", "已收到确认，继续执行", activity
+        return entry, "running", "工具 {} 已完成".format(tool), activity
 
     return None
 
@@ -464,7 +506,7 @@ def post_json(port, payload):
     return b"".join(chunks).decode("utf-8", "replace")
 
 
-def report(task_id, state, title, message):
+def report(task_id, state, title, message, activity=""):
     config = load_json(CONFIG_PATH, {})
     token = os.environ.get("AIPETS_TOKEN") or config.get("token")
     if not token:
@@ -485,6 +527,9 @@ def report(task_id, state, title, message):
         "message": message,
         "ts": int(time.time()),
     }
+    # 子状态 activity：具体在干什么（读文件 / 写命令 / 等你审阅…），旧版桥会忽略未知字段
+    if activity:
+        payload["activity"] = activity
     try:
         raw = post_json(port, payload)
         if '"ok":true' not in raw.replace(" ", "").replace("\n", ""):
@@ -511,16 +556,18 @@ def main():
         sessions = read_sessions()
         result = decide(event, sessions)
         if result:
-            entry, state, message = result[0], result[1], result[2]
+            entry, state, message, activity = result
             entry["state"] = state
+            entry["activity"] = activity
             write_sessions(sessions, session_id)
             append_hook_log(
                 event.get("hook_event_name"),
                 event.get("tool_name"),
                 state,
                 message,
+                activity,
             )
-            report(entry["taskId"], state, entry["title"], message)
+            report(entry["taskId"], state, entry["title"], message, activity)
         else:
             write_sessions(sessions, session_id)
     except BaseException as exc:

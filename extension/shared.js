@@ -35,8 +35,37 @@ export function petSizePx(percent) {
 
 export const PET_MOTIONS = new Set(['quiet', 'normal', 'lively']);
 
-/* 宠物皮肤：default/sakura/mint/sunset 是水豚配色板，knight 是墨蓝剑客（独立 SVG 骨架） */
-export const PET_SKINS = new Set(['default', 'sakura', 'mint', 'sunset', 'knight']);
+/* 宠物皮肤：default 是水豚（只保留默认配色），knight 是墨蓝剑客（独立 SVG 骨架） */
+export const PET_SKINS = new Set(['default', 'knight']);
+
+export const SUPPORTED_ACTIVITIES = new Set([
+  'session', 'plan',
+  'read', 'write', 'command', 'web', 'subagent', 'mcp',
+  'ask', 'permission', 'review',
+  'compact', 'task', 'done', 'bye'
+]);
+
+export const ACTIVITY_LABELS = {
+  session: '会话开始',
+  plan: '规划思路',
+  read: '读文件',
+  write: '写代码',
+  command: '跑命令',
+  web: '查资料',
+  subagent: '子代理',
+  mcp: '调用工具',
+  ask: '向你提问',
+  permission: '等授权',
+  review: '等你审阅',
+  compact: '压缩整理',
+  task: '子任务完成',
+  done: '任务完成',
+  bye: '会话结束'
+};
+
+export function activityLabel(activity) {
+  return ACTIVITY_LABELS[activity] || '';
+}
 
 export const SUPPORTED_STATES = new Set(['idle', 'thinking', 'running', 'waiting', 'success', 'error']);
 export const ACTIVE_STATES = new Set(['thinking', 'running', 'waiting']);

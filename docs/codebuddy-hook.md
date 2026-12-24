@@ -8,15 +8,22 @@
 
 ## 事件映射
 
-| Hook 事件 | 上报 state | 说明 |
-|---|---|---|
-| `UserPromptSubmit` | `thinking` | 用户提交任务，标题取 prompt 前 60 字 |
-| `PreToolUse` | `running` | 工具即将执行；注意交互卡片点击确认后 CodeBuddy 才补发这个事件，不能拿它当「等用户点击」信号 |
-| `PostToolUse` | `running` / `error` / `idle` | 工具完成报 running；失败报 error；用户拒绝回答/拒绝计划报 idle |
-| `Notification` | `waiting` | `permission_prompt`、`elicitation_dialog` 报等待；`idle_prompt`（只是空闲无输入）、`auth_success` 忽略 |
-| `Stop` | `success` | Agent 正常结束；若任务已处于 error/idle 等终态则不覆盖 |
-| `SessionStart` / `SessionEnd` | `idle` | 会话开始/结束，清理宠物状态 |
-| `PreCompact` | 不上报 | 上下文压缩与任务状态无关 |
+上报体除 `state` 外还会带可选的 `activity` 子状态（宠物据此换姿态/道具，历史记录里显示成「执行中 · 读文件」这类标签）；不在白名单里的值会被本机桥丢弃。
+
+| Hook 事件 | 上报 state | activity | 说明 |
+|---|---|---|---|
+| `SessionStart` | `idle` | `session` | 会话开始，宠物挥手迎接 |
+| `UserPromptSubmit` | `thinking` | `plan` | 用户提交任务，标题取 prompt 前 60 字 |
+| `PreToolUse` | `running` | 按工具名 | 工具即将执行；注意交互卡片点击确认后 CodeBuddy 才补发这个事件，不能拿它当「等用户点击」信号 |
+| `PostToolUse` | `running` / `error` / `idle` | 按工具名；失败/取消为空 | 工具完成报 running；失败报 error；用户拒绝回答/拒绝计划报 idle |
+| `Notification` | `waiting` | `permission` / `ask` | `permission_prompt`→`permission`，`elicitation_dialog`→`ask`；`idle_prompt`（只是空闲无输入）、`auth_success` 忽略 |
+| `SubagentStop` | 不变 | `task` | 子代理（Agent 工具）结束，只闪一下「子任务完成」，不改主状态 |
+| `PreCompact` | 压缩前的 thinking/running | `compact` | 上下文压缩期间临时演「整理行囊」，并记住压缩前的 state/activity |
+| `PostCompact` | 恢复压缩前状态 | 恢复压缩前 activity | 上下文压缩完成 |
+| `Stop` | `success` | `done` | Agent 正常结束；若任务已处于 error/idle 等终态则不覆盖 |
+| `SessionEnd` | `idle` | `bye` | 会话结束，宠物道别 |
+
+工具名到 activity 的映射：`Read/LS/Glob/Grep/NotebookRead/ListDir`→`read`，`Edit/Write/MultiEdit/NotebookEdit/StrReplace`→`write`，`Bash/RunCommand/Terminal/ExecuteCommand`→`command`，`WebSearch/WebFetch`→`web`，`Task/Agent`→`subagent`，`mcp__*`→`mcp`，`AskUserQuestion/ask_followup_question/ExitPlanMode`→`ask`，其它工具为空（保持普通 running）。
 
 ### 用户确认场景
 
@@ -40,8 +47,8 @@ tail -20 ~/.aipets/codebuddy_hook.log
 ```
 
 ```
-2026-12-09 09:25:44 event=PostToolUse tool=Bash state=running run_ms=4 msg=工具 Bash 已完成
-2026-12-09 09:26:06 event=PreToolUse tool=AskUserQuestion state=running run_ms=6 msg=调用工具 AskUserQuestion
+2026-12-09 09:25:44 event=PostToolUse tool=Bash state=running activity=command run_ms=4 msg=工具 Bash 已完成
+2026-12-09 09:26:06 event=PreToolUse tool=AskUserQuestion state=running activity=ask run_ms=6 msg=调用工具 AskUserQuestion
 ```
 
 `run_ms` 是脚本自身耗时（正常十几毫秒）。它很大说明是脚本内部慢（磁盘/网络）；它很小但工具调用仍然卡顿，说明耗时在解释器启动上，改用 `python -S` 启动即可。
@@ -83,6 +90,7 @@ Hook 是旁路观察者，任何失败都不应该打断 Agent。CodeBuddy 的�
    - 必须带 `-S`：Windows 上 `site` 初始化会让解释器启动慢 4~10 倍，是国内机器上「Hook timed out after 5000ms」拦掉工具调用的主因。
    - `timeout` 建议 5 秒；脚本内部 3 秒硬超时、socket 上报超时 1 秒，即使卡住也会被兜底放行。
 3. 重启 CodeBuddy（或新开会话）使 Hook 生效（Hook 命令在会话启动时加载，改完必须重开会话）。
+   - 新增 `SubagentStop` / `PreCompact` / `PostCompact` 后，CodeBuddy 可能会在 `/hooks` 面板里把它们列为未审核项，需要确认放行一次；若当前 CLI 版本还不支持某些事件，脚本会自动忽略，不影响其它事件。
 4. 确认本机桥已启动（扩展 popup 显示「已连接」），否则上报会被跳过或缓存。
 
 ```json
@@ -148,6 +156,40 @@ Hook 是旁路观察者，任何失败都不应该打断 Agent。CodeBuddy 的�
     "Notification": [
       {
         "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -S \"C:/Users/<用户名>/.codebuddy/hooks/aipets_status.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -S \"C:/Users/<用户名>/.codebuddy/hooks/aipets_status.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -S \"C:/Users/<用户名>/.codebuddy/hooks/aipets_status.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
         "hooks": [
           {
             "type": "command",

@@ -33,6 +33,15 @@ const PROP_RULES = [
 
 export const SUPPORTED_PROPS = new Set(['code', 'write', 'search', 'chat']);
 
+// 子状态 activity：在主状态不变的前提下，说明「具体在干什么」
+// 由 hook 脚本按事件/工具名推断，未知值一律忽略，旧调用方不传也不受影响
+export const SUPPORTED_ACTIVITIES = new Set([
+  'session', 'plan',
+  'read', 'write', 'command', 'web', 'subagent', 'mcp',
+  'ask', 'permission', 'review',
+  'compact', 'task', 'done', 'bye'
+]);
+
 function inferProp(source, title) {
   const text = String(title || '');
   for (const rule of PROP_RULES) {
@@ -88,6 +97,9 @@ export function normalizeEvent(input) {
   const progress = Number(input.progress);
   const label = cleanString(input.label, '', 12) || SOURCE_LABELS[source] || '';
   const prop = SUPPORTED_PROPS.has(input.prop) ? input.prop : inferProp(source, title);
+  const activity = typeof input.activity === 'string' && SUPPORTED_ACTIVITIES.has(input.activity)
+    ? input.activity
+    : '';
 
   return {
     token,
@@ -96,6 +108,7 @@ export function normalizeEvent(input) {
     state,
     label,
     prop,
+    activity,
     title,
     message,
     progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : null,

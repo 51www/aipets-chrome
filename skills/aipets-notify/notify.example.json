@@ -7,5 +7,6 @@
   "title": "当前任务标题",
   "message": "正在生成单元测试",
   "progress": 0.4,
+  "activity": "write",
   "ts": 1796500000
 }

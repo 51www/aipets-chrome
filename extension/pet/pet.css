@@ -35,6 +35,14 @@
 
   --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
   --ease-bounce: cubic-bezier(0.34, 1.32, 0.64, 1);
+  /* 动效 token：新动作一律从这里取时长/缓动，避免每个 keyframe 各写各的 */
+  --t-fast: 180ms;
+  --t-base: 280ms;
+  --t-slow: 460ms;
+  --t-long: 800ms;
+  --e-arrive: cubic-bezier(0.22, 1, 0.36, 1);
+  --e-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --e-anticipate: cubic-bezier(0.55, 0, 0.75, 0.2);
 
   /* 宠物尺寸：--pet-size 由 pet.js 按百分比写入（100% = 166px）；--pet-k 是相对一期的倍数，给固定 px 的文字和气泡用 */
   --pet-size: 166px;
@@ -784,6 +792,19 @@ body[data-state="idle"] .breath {
   animation: breathe 3.9s ease-in-out infinite;
 }
 
+/* P2：待机坐姿变化，只挪整身 .pose，不动呼吸和头部待机动画 */
+body[data-state="idle"][data-idle-pose="slouch"] .pose {
+  transform: translateY(2.5px) rotate(-1.6deg) scale(1.016, 0.978);
+}
+
+body[data-state="idle"][data-idle-pose="lean"] .pose {
+  transform: translate(2.5px, 2px) rotate(1.8deg) scale(0.995, 0.985);
+}
+
+body[data-state="idle"][data-idle-pose="perk"] .pose {
+  transform: translateY(-1.6px) scale(0.984, 1.018);
+}
+
 body[data-state="idle"] .arm.left {
   animation: hands-clasp-l 4.2s ease-in-out infinite;
 }
@@ -947,17 +968,12 @@ body[data-state="running"] .typing {
   transform-origin: 50% 50%;
 }
 
+/* 两只爪子各管正下方一颗键：右爪比左爪错开半拍，键帽与手臂同一节奏起落 */
 body[data-state="running"] .kbd-hit {
   animation: kbd-press 0.95s linear infinite;
 }
 
-/* 六颗被敲到的键各错开一点时间，看起来像此起彼伏地按下去 */
-body[data-state="running"] .kbd-hit-l1 { animation-delay: 0s; }
-body[data-state="running"] .kbd-hit-r1 { animation-delay: -0.12s; }
-body[data-state="running"] .kbd-hit-l2 { animation-delay: -0.24s; }
-body[data-state="running"] .kbd-hit-r2 { animation-delay: -0.36s; }
-body[data-state="running"] .kbd-hit-l3 { animation-delay: -0.48s; }
-body[data-state="running"] .kbd-hit-r3 { animation-delay: -0.6s; }
+body[data-state="running"] .kbd-hit-r1 { animation-delay: 0.066s; }
 
 body[data-state="running"] .pose {
   transform: translateY(1px) rotate(0.6deg);
@@ -972,8 +988,8 @@ body[data-state="running"] .arm.left {
 }
 
 body[data-state="running"] .arm.right {
-  animation: type-arm-r 0.95s linear infinite;
-  animation-delay: -0.12s;
+  animation: type-arm-r 0.95s linear infinite backwards;
+  animation-delay: 0.066s;
 }
 
 body[data-state="running"] .head {
@@ -1669,29 +1685,29 @@ body[data-state="waiting"] .mark {
   70% { transform: translateY(-0.8px) rotate(0.6deg); }
 }
 
-/* 打字：两只爪子落在键盘左右两半，连敲四下、停半拍 */
+/* 打字：两只爪子落在键盘第二排左右两颗键正上方，连敲四下、停半拍 */
 @keyframes type-arm-l {
-  0%, 100% { transform: translate(0, 9px) rotate(-45deg); }
-  7% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
-  14% { transform: translate(0, 9px) rotate(-45deg); }
-  21% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
-  28% { transform: translate(0, 9px) rotate(-45deg); }
-  35% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
-  42% { transform: translate(0, 9px) rotate(-45deg); }
-  49% { transform: translate(-1.4px, 12.4px) rotate(-47deg); }
-  56%, 100% { transform: translate(0, 9px) rotate(-45deg); }
+  0%, 100% { transform: translate(5.5px, 4.8px) rotate(-45deg); }
+  7% { transform: translate(5.5px, 6.3px) rotate(-45deg); }
+  14% { transform: translate(5.5px, 4.8px) rotate(-45deg); }
+  21% { transform: translate(5.5px, 6.3px) rotate(-45deg); }
+  28% { transform: translate(5.5px, 4.8px) rotate(-45deg); }
+  35% { transform: translate(5.5px, 6.3px) rotate(-45deg); }
+  42% { transform: translate(5.5px, 4.8px) rotate(-45deg); }
+  49% { transform: translate(5.5px, 6.3px) rotate(-45deg); }
+  56%, 100% { transform: translate(5.5px, 4.8px) rotate(-45deg); }
 }
 
 @keyframes type-arm-r {
-  0%, 100% { transform: translate(0, 9px) rotate(45deg); }
-  7% { transform: translate(1.4px, 12.4px) rotate(47deg); }
-  14% { transform: translate(0, 9px) rotate(45deg); }
-  21% { transform: translate(1.4px, 12.4px) rotate(47deg); }
-  28% { transform: translate(0, 9px) rotate(45deg); }
-  35% { transform: translate(1.4px, 12.4px) rotate(47deg); }
-  42% { transform: translate(0, 9px) rotate(45deg); }
-  49% { transform: translate(1.4px, 12.4px) rotate(47deg); }
-  56%, 100% { transform: translate(0, 9px) rotate(45deg); }
+  0%, 100% { transform: translate(-6px, 4.8px) rotate(45deg); }
+  7% { transform: translate(-6px, 6.3px) rotate(45deg); }
+  14% { transform: translate(-6px, 4.8px) rotate(45deg); }
+  21% { transform: translate(-6px, 6.3px) rotate(45deg); }
+  28% { transform: translate(-6px, 4.8px) rotate(45deg); }
+  35% { transform: translate(-6px, 6.3px) rotate(45deg); }
+  42% { transform: translate(-6px, 4.8px) rotate(45deg); }
+  49% { transform: translate(-6px, 6.3px) rotate(45deg); }
+  56%, 100% { transform: translate(-6px, 4.8px) rotate(45deg); }
 }
 
 /* 守候等状态用的扇耳朵 */
@@ -1705,10 +1721,10 @@ body[data-state="waiting"] .mark {
   50% { transform: rotate(20deg) translateY(2px); }
 }
 
-/* 键帽被按下：下沉一点并亮一下 */
+/* 键帽被按下：和爪子同一时刻下沉并亮一下 */
 @keyframes kbd-press {
-  0%, 12%, 100% { transform: translateY(0); fill: var(--kbd-key); }
-  6% { transform: translateY(0.85px); fill: var(--kbd-hot); }
+  0%, 14%, 28%, 42%, 56%, 100% { transform: translateY(0); fill: var(--kbd-key); }
+  7%, 21%, 35%, 49% { transform: translateY(0.9px); fill: var(--kbd-hot); }
 }
 
 @keyframes pant {
@@ -1843,10 +1859,19 @@ body[data-float="1"] .fx {
   transition: transform 0.5s var(--ease-soft);
 }
 
-/* 头部跟随：眼球位移 + 轻微歪头，让"在看哪儿"读得出来 */
+/* 头部跟随：眼球位移 + 轻微歪头（±2°），让"在看哪儿"读得出来；光标停住后慢慢回正 */
 .act-head {
   transform: rotate(var(--look-tilt, 0deg));
-  transition: transform 0.2s ease-out;
+  transition: transform var(--t-base) var(--e-arrive);
+}
+
+body[data-look="rest"] .act-head {
+  transition-duration: var(--t-long);
+}
+
+body[data-look="rest"] .eyes {
+  transition-duration: 700ms;
+  transition-timing-function: var(--e-arrive);
 }
 
 /* 张望：左右看一圈 */
@@ -1934,6 +1959,37 @@ body[data-act="shake"] .act {
 /* 惊醒 */
 body[data-act="wake"] .act {
   animation: act-wake 0.8s var(--ease-bounce);
+}
+
+/* 歪头好奇：头偏一边停住，再回正看另一侧 */
+body[data-act="curious"] .act-head {
+  animation: act-curious 1.3s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+body[data-skin="knight"][data-act="curious"] .ka-stage {
+  animation: act-curious-knight 1.3s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+/* 追尾巴：身体左右拧着追自己尾巴，尾巴甩快 */
+body[data-act="chase"] .pet {
+  animation: act-chase 1.2s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+body[data-act="chase"] .tail {
+  animation: tail-wag-fast 0.4s ease-in-out infinite;
+}
+
+/* 踮脚：原地轻轻跳两下，耳朵跟着弹 */
+body[data-act="tiptoe"] .pet {
+  animation: act-tiptoe 1.05s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+body[data-act="tiptoe"] .ear.left {
+  animation: act-tiptoe-ear-l 1.05s cubic-bezier(0.45, 0, 0.55, 1) 60ms;
+}
+
+body[data-act="tiptoe"] .ear.right {
+  animation: act-tiptoe-ear-r 1.05s cubic-bezier(0.45, 0, 0.55, 1) 80ms;
 }
 
 /* ---------- 打瞌睡：待机太久会睡着，有动静就惊醒 ---------- */
@@ -2099,6 +2155,54 @@ body[data-dozing="1"] .zzz {
   100% { transform: none; }
 }
 
+@keyframes act-curious {
+  0% { transform: rotate(0deg) translateY(0); }
+  20% { transform: rotate(-8deg) translateY(-1px); }
+  48% { transform: rotate(-6.5deg) translateY(-0.5px); }
+  72% { transform: rotate(5.5deg) translateY(0); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes act-curious-knight {
+  0% { transform: rotate(0deg); }
+  20%, 48% { transform: rotate(-2.2deg) translateY(-0.4%); }
+  72% { transform: rotate(1.6deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes act-chase {
+  0% { transform: translateX(0) rotate(0deg); }
+  18% { transform: translateX(-3px) rotate(-5.5deg) scale(0.99, 1.01); }
+  40% { transform: translateX(3px) rotate(4.5deg) translateY(-2px); }
+  62% { transform: translateX(-4px) rotate(-7deg) scale(1.01, 0.99); }
+  82% { transform: translateX(2px) rotate(5deg) translateY(1px); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes act-tiptoe {
+  0% { transform: translateY(0) scale(1, 1); }
+  14% { transform: translateY(0) scale(1.02, 0.975); }
+  28% { transform: translateY(-5px) scale(0.985, 1.025); }
+  42% { transform: translateY(0) scale(1.02, 0.98); }
+  60% { transform: translateY(-4.5px) scale(0.987, 1.023); }
+  74% { transform: translateY(0) scale(1.012, 0.988); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes act-tiptoe-ear-l {
+  0%, 100% { transform: rotate(-4deg); }
+  20% { transform: rotate(-14deg); }
+  52% { transform: rotate(-3deg); }
+  72% { transform: rotate(-12deg); }
+}
+
+@keyframes act-tiptoe-ear-r {
+  0%, 100% { transform: rotate(4deg); }
+  20% { transform: rotate(13deg); }
+  52% { transform: rotate(3deg); }
+  72% { transform: rotate(11deg); }
+}
+
 @keyframes doze-breathe {
   0%, 100% { transform: scale(1, 1); }
   50% { transform: scale(1.02, 1.035); }
@@ -2129,6 +2233,11 @@ body[data-state="running"][data-dwell="1"] .kbd-hit {
   animation-duration: 0.74s;
 }
 
+body[data-state="running"][data-dwell="1"] .arm.right,
+body[data-state="running"][data-dwell="1"] .kbd-hit-r1 {
+  animation-delay: 0.052s;
+}
+
 body[data-state="running"][data-dwell="1"] .halo {
   animation-duration: 0.3s;
 }
@@ -2142,6 +2251,11 @@ body[data-state="running"][data-dwell="2"] .arm.left,
 body[data-state="running"][data-dwell="2"] .arm.right,
 body[data-state="running"][data-dwell="2"] .kbd-hit {
   animation-duration: 0.56s;
+}
+
+body[data-state="running"][data-dwell="2"] .arm.right,
+body[data-state="running"][data-dwell="2"] .kbd-hit-r1 {
+  animation-delay: 0.039s;
 }
 
 body[data-state="running"][data-dwell="2"] .act-head {
@@ -2441,30 +2555,150 @@ body.pat-combo .act {
   animation: pat-wiggle 0.72s var(--ease-bounce);
 }
 
-/* ---------- 状态过渡动作：换姿势前先"预备"一下 ---------- */
+/* ---------- 状态过渡动作：换姿势前先"预备"一下，落地带压扁与回稳 ---------- */
 
 body[data-trans="hop"] .pet {
-  animation: trans-hop 0.46s var(--ease-bounce);
+  animation: trans-hop 560ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-trans="pop"] .pet {
-  animation: trans-pop 0.5s var(--ease-bounce);
+  animation: trans-pop 560ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-trans="sag"] .pet {
-  animation: trans-sag 0.52s ease-out;
+  animation: trans-sag 600ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-trans="nudge"] .pet {
-  animation: trans-nudge 0.44s var(--ease-soft);
+  animation: trans-nudge 520ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-trans="lift"] .pet {
-  animation: trans-lift 0.46s var(--ease-soft);
+  animation: trans-lift 500ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 body[data-trans="settle"] .pet {
-  animation: trans-settle 0.46s var(--ease-bounce);
+  animation: trans-settle 540ms cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+/* 次级动效：头、耳、尾巴、光环比身体晚 50~90ms 跟上，不要所有部件同帧起跳 */
+body[data-trans] .act-head,
+body[data-trans] .ears {
+  animation: trans-head-follow 620ms var(--e-arrive) 50ms both;
+}
+
+body[data-trans] .tail {
+  animation: trans-tail-follow 640ms var(--e-arrive) 80ms both;
+}
+
+body[data-trans] .halo {
+  animation: trans-halo-follow 620ms var(--e-arrive) 70ms both;
+}
+
+body[data-trans][data-skin="knight"] .ka-stage {
+  animation: trans-knight-follow 560ms var(--e-arrive) 60ms both;
+}
+
+@keyframes trans-head-follow {
+  0% { transform: translateY(-2px) scale(1.025, 0.985); }
+  55% { transform: translateY(0.8px) scale(0.995, 1.006); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes trans-tail-follow {
+  0% { transform: rotate(-7deg); }
+  50% { transform: rotate(5deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes trans-halo-follow {
+  0% { transform: translateY(-2.5px) scale(1.04); }
+  60% { transform: translateY(0.6px) scale(0.99); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes trans-knight-follow {
+  0% { transform: translateY(1.4%) scale(0.992, 1.006); }
+  55% { transform: translateY(-0.5%) scale(1.004, 0.997); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* 任务到来：idle 里突然接到活，先激灵一下（竖耳、抬头、光环亮一下） */
+body[data-arrive="1"] .act-head {
+  animation: arrive-head 680ms var(--e-spring) both;
+}
+
+body[data-arrive="1"] .ear.left {
+  animation: arrive-ear-l 520ms var(--e-spring) both;
+}
+
+body[data-arrive="1"] .ear.right {
+  animation: arrive-ear-r 520ms var(--e-spring) 30ms both;
+}
+
+body[data-arrive="1"] .halo {
+  animation: arrive-halo 700ms var(--e-arrive) both;
+}
+
+body[data-arrive="1"][data-skin="knight"] .ka-stage {
+  animation: arrive-knight 680ms var(--e-spring) both;
+}
+
+@keyframes arrive-head {
+  0% { transform: rotate(0deg) translateY(0); }
+  28% { transform: rotate(-3deg) translateY(-2.4px) scale(1.02, 0.99); }
+  62% { transform: rotate(1.4deg) translateY(0.6px); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes arrive-ear-l {
+  0%, 100% { transform: rotate(-4deg); }
+  35% { transform: rotate(-20deg) translateY(-1px); }
+  70% { transform: rotate(-1deg); }
+}
+
+@keyframes arrive-ear-r {
+  0%, 100% { transform: rotate(4deg); }
+  35% { transform: rotate(19deg) translateY(-1px); }
+  70% { transform: rotate(2deg); }
+}
+
+@keyframes arrive-halo {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  40% { transform: translateY(-3px) scale(1.08); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes arrive-knight {
+  0% { transform: translateY(0) scale(1, 1); }
+  34% { transform: translateY(-1.2%) scale(0.988, 1.012); }
+  68% { transform: translateY(0.4%) scale(1.006, 0.994); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* 重复心跳（同状态再次 running）：不重播入场过渡，只亮一下光环、尾巴摇快半拍 */
+body[data-ack="1"] .halo {
+  animation: ack-halo 600ms var(--e-arrive);
+}
+
+body[data-ack="1"] .tail {
+  animation: tail-wag-fast 600ms ease-in-out;
+}
+
+body[data-ack="1"][data-skin="knight"] .ka-stage {
+  animation: ack-knight 600ms var(--e-arrive);
+}
+
+@keyframes ack-halo {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-1.8px) scale(1.06); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes ack-knight {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-0.6%) scale(1.008); }
+  100% { transform: translateY(0) scale(1); }
 }
 
 @keyframes pat-tilt-left {
@@ -2489,39 +2723,49 @@ body[data-trans="settle"] .pet {
 
 @keyframes trans-hop {
   0% { transform: translateY(0) scale(1, 1); }
-  32% { transform: translateY(-7px) scale(0.985, 1.02); }
-  64% { transform: translateY(1.5px) scale(1.015, 0.98); }
+  16% { transform: translateY(1.6px) scale(1.035, 0.955); }
+  44% { transform: translateY(-8px) scale(0.97, 1.04); }
+  68% { transform: translateY(1.8px) scale(1.03, 0.972); }
+  84% { transform: translateY(-1.2px) scale(0.995, 1.006); }
   100% { transform: translateY(0) scale(1, 1); }
 }
 
 @keyframes trans-pop {
-  0% { transform: scale(0.94, 0.95); }
-  42% { transform: scale(1.06, 0.94); }
-  72% { transform: scale(0.99, 1.02); }
+  0% { transform: scale(1, 1); }
+  18% { transform: scale(0.955, 0.975); }
+  48% { transform: scale(1.06, 0.94); }
+  74% { transform: scale(0.99, 1.015); }
   100% { transform: scale(1, 1); }
 }
 
 @keyframes trans-sag {
   0% { transform: translateY(-2px) scale(1.015, 0.98); }
-  55% { transform: translateY(3.5px) scale(0.975, 1.015); }
+  30% { transform: translateY(1px) scale(0.985, 1.015); }
+  62% { transform: translateY(4px) scale(0.965, 1.02); }
+  84% { transform: translateY(2px) scale(0.992, 1.006); }
   100% { transform: translateY(0) scale(1, 1); }
 }
 
 @keyframes trans-nudge {
   0%, 100% { transform: translateX(0) rotate(0deg); }
-  30% { transform: translateX(-3px) rotate(-1.3deg); }
-  66% { transform: translateX(2px) rotate(0.8deg); }
+  16% { transform: translateX(1.5px) rotate(0.6deg); }
+  38% { transform: translateX(-3.5px) rotate(-1.6deg); }
+  64% { transform: translateX(2.4px) rotate(0.9deg); }
+  84% { transform: translateX(-1px) rotate(-0.3deg); }
 }
 
 @keyframes trans-lift {
-  0% { transform: translateY(2px); }
-  62% { transform: translateY(-3px); }
-  100% { transform: translateY(0); }
+  0% { transform: translateY(0) scale(1, 1); }
+  18% { transform: translateY(2px) scale(1.015, 0.985); }
+  56% { transform: translateY(-5px) scale(0.99, 1.015); }
+  80% { transform: translateY(1px) scale(1.004, 0.996); }
+  100% { transform: translateY(0) scale(1, 1); }
 }
 
 @keyframes trans-settle {
   0% { transform: translateY(-4px) scale(1.012, 0.99); }
-  70% { transform: translateY(1.2px) scale(0.997, 1.003); }
+  44% { transform: translateY(2px) scale(1.03, 0.97); }
+  72% { transform: translateY(-1.4px) scale(0.995, 1.005); }
   100% { transform: translateY(0) scale(1, 1); }
 }
 
@@ -2541,6 +2785,103 @@ body[data-time="night"] #pet {
 
 body[data-time="night"] .halo .halo-glow {
   opacity: 0.24;
+}
+
+/* P2：情绪 × 时段联动——同一情绪在不同时段亮度、腮红、光晕色温和尾巴节奏跟着变 */
+body[data-time="dawn"][data-mood="happy"] .cheek {
+  opacity: 1;
+}
+
+body[data-time="dawn"][data-mood="happy"] .halo {
+  filter: drop-shadow(0 0 8px rgba(255, 224, 150, 0.72));
+}
+
+body[data-time="dawn"][data-mood="happy"] .tail {
+  animation-duration: 2.2s;
+}
+
+body[data-time="dawn"][data-mood="curious"] .brows path:first-child {
+  transform: translateY(-2.3px);
+}
+
+body[data-time="dawn"][data-mood="curious"] .tail {
+  animation-duration: 2.5s;
+}
+
+body[data-time="dawn"][data-mood="sleepy"] .cheek {
+  opacity: 0.68;
+}
+
+body[data-time="dusk"][data-mood="happy"] .halo {
+  filter: drop-shadow(0 0 7px rgba(255, 186, 120, 0.62));
+}
+
+body[data-time="dusk"][data-mood="down"] .cheek {
+  opacity: 0.28;
+}
+
+body[data-time="dusk"][data-mood="down"] .halo {
+  opacity: 0.34;
+}
+
+body[data-time="dusk"][data-mood="down"] .tail {
+  animation-duration: 6.2s;
+}
+
+body[data-time="dusk"][data-mood="sleepy"] .cheek {
+  opacity: 0.42;
+}
+
+body[data-time="dusk"][data-mood="sleepy"] .halo {
+  opacity: 0.4;
+}
+
+body[data-time="night"][data-mood="happy"] .cheek {
+  opacity: 0.74;
+}
+
+body[data-time="night"][data-mood="happy"] .halo {
+  filter: drop-shadow(0 0 9px rgba(160, 190, 255, 0.5));
+}
+
+body[data-time="night"][data-mood="happy"] .shine {
+  opacity: 0.12;
+}
+
+body[data-time="night"][data-mood="happy"] .tail {
+  animation-duration: 3.1s;
+}
+
+body[data-time="night"][data-mood="curious"] .halo .halo-glow {
+  animation-duration: 3.2s;
+}
+
+body[data-time="night"][data-mood="curious"] .tail {
+  animation-duration: 3.8s;
+}
+
+body[data-time="night"][data-mood="down"] #pet {
+  filter: brightness(0.93) saturate(0.82) hue-rotate(-10deg);
+}
+
+body[data-time="night"][data-mood="down"] .cheek {
+  opacity: 0.24;
+}
+
+body[data-time="night"][data-mood="down"] .halo {
+  opacity: 0.3;
+}
+
+body[data-time="night"][data-mood="sleepy"] .cheek {
+  opacity: 0.38;
+}
+
+body[data-time="night"][data-mood="sleepy"] .halo {
+  opacity: 0.34;
+}
+
+body[data-time="night"][data-mood="sleepy"] .tail {
+  animation-duration: 7.4s;
 }
 
 /* ---------- 成就配饰：摸头次数攒够自动戴上 ---------- */
@@ -2793,4 +3134,420 @@ body[data-life-prop="cup"] .life-prop-steam {
 
 body[data-float="1"] .tool-pill {
   bottom: calc(2px * var(--pet-k));
+}
+
+/* ---------- P1：activity 道具微动 ---------- */
+
+/* 读书：眼睛左右扫行 + 书页偶尔翻一下 */
+body[data-state="running"][data-activity="read"] .eyes {
+  animation: read-eyes 2.1s ease-in-out infinite;
+}
+
+.prop-read-line {
+  animation: prop-read-line 2.6s ease-in-out infinite;
+}
+
+.prop-page-corner {
+  fill: var(--prop-card);
+  stroke: var(--prop-ink);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: prop-page-turn 4.4s ease-in-out infinite;
+}
+
+@keyframes read-eyes {
+  0%, 100% { transform: translate(0, 2.6px); }
+  28% { transform: translate(-2px, 2.8px); }
+  52% { transform: translate(0.4px, 2.6px); }
+  78% { transform: translate(2.1px, 2.8px); }
+}
+
+@keyframes prop-read-line {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes prop-page-turn {
+  0%, 62%, 100% { transform: scaleX(1) rotate(0deg); }
+  72% { transform: scaleX(-0.35) rotate(-5deg) translateX(1px); }
+  84% { transform: scaleX(1) rotate(0deg); }
+}
+
+/* 跑命令：终端光标一闪一闪 */
+.prop-cursor {
+  fill: var(--prop-ink);
+  animation: prop-cursor 1.1s steps(1) infinite;
+}
+
+@keyframes prop-cursor {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.12; }
+}
+
+/* 查资料：地球仪慢转 */
+.prop-web-spin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: prop-web-spin 4.8s ease-in-out infinite;
+}
+
+@keyframes prop-web-spin {
+  0%, 100% { transform: scaleX(1); }
+  25% { transform: scaleX(0.62); }
+  50% { transform: scaleX(0.08); }
+  75% { transform: scaleX(0.62); }
+}
+
+/* 调 MCP：芯片呼吸发光 */
+.prop-mcp-glow {
+  fill: #ffc46b;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: prop-mcp-glow 1.9s ease-in-out infinite;
+}
+
+@keyframes prop-mcp-glow {
+  0%, 100% { opacity: 0; transform: scale(0.86); }
+  50% { opacity: 0.34; transform: scale(1.12); }
+}
+
+/* 子代理：两个小头像轮流蹦 */
+.prop-agent {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.prop-agent-a {
+  animation: prop-agent-hop 1.5s ease-in-out infinite;
+}
+
+.prop-agent-b {
+  animation: prop-agent-hop 1.5s ease-in-out 0.75s infinite;
+}
+
+@keyframes prop-agent-hop {
+  0%, 100% { transform: translateY(0); }
+  38% { transform: translateY(-2.4px); }
+  62% { transform: translateY(0); }
+}
+
+/* 审阅：文档上的勾轻轻闪一下，配合头部的 review-nod */
+.prop-check {
+  animation: prop-review-check 2.6s ease-in-out infinite;
+}
+
+@keyframes prop-review-check {
+  0%, 100% { opacity: 0.95; }
+  46%, 56% { opacity: 0.3; }
+}
+
+/* 整理记忆：光环转快一点 */
+body[data-state="running"][data-activity="compact"] .halo {
+  animation-duration: 0.8s;
+}
+
+/* ---------- P1：拖拽物理反馈 ---------- */
+
+/* 拎起：身体被提起来、拉长一点，四条小短腿悬空晃悠 */
+body[data-drag="lift"] .pet {
+  animation: drag-lift 280ms var(--e-spring) both;
+}
+
+body[data-drag="lift"] .act-head {
+  animation: drag-head-lift 300ms var(--e-spring) both;
+}
+
+body[data-drag="lift"] .ears {
+  animation: drag-ears-lift 320ms var(--e-spring) both;
+}
+
+body[data-drag="lift"] .tail {
+  animation: drag-tail-lift 380ms var(--e-arrive) both;
+}
+
+body[data-drag="lift"] .leg.left {
+  animation: drag-leg-dangle 620ms ease-in-out infinite alternate;
+}
+
+body[data-drag="lift"] .leg.right {
+  animation: drag-leg-dangle 620ms ease-in-out 160ms infinite alternate;
+}
+
+@keyframes drag-lift {
+  0% { transform: translateY(0) scale(1, 1); }
+  42% { transform: translateY(-4.5px) scale(0.968, 1.036) rotate(-0.8deg); }
+  100% { transform: translateY(-2px) scale(0.985, 1.02); }
+}
+
+@keyframes drag-head-lift {
+  0% { transform: translateY(0); }
+  45% { transform: translateY(-2px) scale(0.985, 1.02); }
+  100% { transform: translateY(-1px); }
+}
+
+@keyframes drag-ears-lift {
+  0% { transform: translateY(0); }
+  45% { transform: translateY(-1.4px) scale(1.04, 0.97); }
+  100% { transform: translateY(-0.6px); }
+}
+
+@keyframes drag-tail-lift {
+  0% { transform: rotate(0deg); }
+  45% { transform: rotate(9deg); }
+  100% { transform: rotate(-4deg); }
+}
+
+@keyframes drag-leg-dangle {
+  0% { transform: rotate(-5deg) translateY(0); }
+  100% { transform: rotate(6deg) translateY(1px); }
+}
+
+/* 拖动中：按水平速度倾斜（最多 ±6°），尾巴和光环滞后跟着摆 */
+body[data-drag="move"] .pet {
+  animation: none !important;
+  transform: translateY(-2px) rotate(var(--drag-tilt, 0deg));
+  transition: transform 70ms linear;
+}
+
+body[data-drag="move"] .act-head {
+  animation: none;
+  transform: translateY(-1px);
+}
+
+body[data-drag="move"] .tail {
+  animation: none;
+  transform: rotate(calc(var(--drag-tilt, 0deg) * -1.5));
+  transition: transform 110ms var(--e-arrive);
+}
+
+body[data-drag="move"] .halo {
+  animation: none;
+  transform: translateX(calc(var(--drag-tilt, 0deg) * 0.8));
+  transition: transform 140ms var(--e-arrive);
+}
+
+/* 松手落地：压扁再回弹 */
+body[data-drag="drop"] .pet {
+  animation: drag-drop 460ms cubic-bezier(0.4, 0, 0.55, 1);
+}
+
+body[data-drag="drop"] .tail {
+  animation: drag-tail-settle 520ms var(--e-arrive) 40ms both;
+}
+
+@keyframes drag-drop {
+  0% { transform: translateY(-2px) scale(0.985, 1.02); }
+  38% { transform: translateY(3px) scale(1.055, 0.94); }
+  66% { transform: translateY(-2px) scale(0.99, 1.015); }
+  84% { transform: translateY(0.8px) scale(1.006, 0.994); }
+  100% { transform: none; }
+}
+
+@keyframes drag-tail-settle {
+  0% { transform: rotate(-10deg); }
+  45% { transform: rotate(7deg); }
+  75% { transform: rotate(-3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* 快甩晕乎：左右晃两下 */
+body[data-drag="dizzy"] .pet {
+  animation: drag-dizzy 1050ms ease-in-out;
+}
+
+body[data-drag="dizzy"] .halo {
+  animation: drag-dizzy-halo 1050ms ease-in-out;
+}
+
+body[data-drag="dizzy"] .tail {
+  animation: drag-tail-dizzy 900ms ease-in-out both;
+}
+
+@keyframes drag-dizzy {
+  0% { transform: none; }
+  12% { transform: translateY(1px) rotate(-5deg) scale(1.01, 0.99); }
+  30% { transform: translateY(0) rotate(5deg); }
+  48% { transform: rotate(-3.5deg); }
+  66% { transform: rotate(2.5deg); }
+  82% { transform: rotate(-1deg); }
+  100% { transform: none; }
+}
+
+@keyframes drag-dizzy-halo {
+  0%, 100% { transform: none; opacity: 1; }
+  20% { transform: translateX(-4px) rotate(-10deg); opacity: 0.6; }
+  40% { transform: translateX(4px) rotate(10deg); opacity: 0.6; }
+  60% { transform: translateX(-2.5px) rotate(-6deg); opacity: 0.75; }
+  80% { transform: translateX(2px) rotate(5deg); opacity: 0.85; }
+}
+
+@keyframes drag-tail-dizzy {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(-11deg); }
+  50% { transform: rotate(9deg); }
+  75% { transform: rotate(-5deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* ---------- P1：摸头余韵 ---------- */
+
+.heart-after {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - var(--pet-size) * 0.3);
+  z-index: 7;
+  pointer-events: none;
+}
+
+.heart-after span {
+  position: absolute;
+  left: calc(-4px * var(--pet-k));
+  color: #f0637f;
+  font-size: calc(12px * var(--pet-k));
+  opacity: 0;
+  text-shadow: 0 2px 6px rgba(214, 120, 140, 0.32);
+  --hx: -2px;
+}
+
+body[data-pat-after="1"] .heart-after span,
+body[data-pat-after="breathe"] .heart-after span {
+  animation: heart-rise 1s ease-out 40ms forwards;
+}
+
+body[data-pat-after="1"] .ear.left,
+body[data-pat-after="breathe"] .ear.left {
+  animation: pat-ear-settle-l 560ms var(--e-arrive) both;
+}
+
+body[data-pat-after="1"] .ear.right,
+body[data-pat-after="breathe"] .ear.right {
+  animation: pat-ear-settle-r 560ms var(--e-arrive) 70ms both;
+}
+
+body[data-pat-after="breathe"] .breath {
+  animation: pat-pant 760ms ease-in-out both;
+}
+
+@keyframes pat-ear-settle-l {
+  0% { transform: rotate(-13deg) translateY(1px); }
+  58% { transform: rotate(4deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes pat-ear-settle-r {
+  0% { transform: rotate(13deg) translateY(1px); }
+  58% { transform: rotate(-4deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes pat-pant {
+  0% { transform: scale(1, 1); }
+  34% { transform: scale(1.04, 0.972); }
+  64% { transform: scale(0.99, 1.02); }
+  100% { transform: scale(1, 1); }
+}
+
+/* ---------- P1：状态收尾 ---------- */
+
+/* 成功回待机：轻轻落地 */
+body[data-trans="settle"][data-from="success"] .pet {
+  animation: trans-land-soft 560ms cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+/* 报错回待机：先探头看一眼，再站直 */
+body[data-trans="settle"][data-from="error"] .pet {
+  animation: trans-peek-idle 660ms cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+@keyframes trans-land-soft {
+  0% { transform: translateY(-3px) scale(0.99, 1.02); }
+  40% { transform: translateY(1.6px) scale(1.03, 0.97); }
+  70% { transform: translateY(-0.8px) scale(0.995, 1.005); }
+  100% { transform: none; }
+}
+
+@keyframes trans-peek-idle {
+  0% { transform: translateY(2.5px) scale(1.02, 0.975); }
+  28% { transform: translateY(-2px) scale(0.98, 1.025) rotate(-2.5deg); }
+  56% { transform: translateY(-0.5px) scale(0.995, 1.006) rotate(1.2deg); }
+  80% { transform: translateY(0.5px) scale(1.004, 0.997); }
+  100% { transform: none; }
+}
+
+/* ---------- 降级：系统减弱动态 / 静音档下，新的过渡、入场、心跳和小动作都不播 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-trans] .pet,
+  body[data-trans] .act-head,
+  body[data-trans] .ears,
+  body[data-trans] .tail,
+  body[data-trans] .halo,
+  body[data-trans] .ka-stage,
+  body[data-arrive="1"] .act-head,
+  body[data-arrive="1"] .ear,
+  body[data-arrive="1"] .halo,
+  body[data-arrive="1"] .ka-stage,
+  body[data-ack="1"] .halo,
+  body[data-ack="1"] .tail,
+  body[data-ack="1"] .ka-stage,
+  body[data-act] .pet,
+  body[data-act] .act-head,
+  body[data-act] .ear,
+  body[data-act] .tail,
+  body[data-act] .ka-stage,
+  body[data-state="running"][data-activity="read"] .eyes,
+  body[data-drag] .pet,
+  body[data-drag] .act-head,
+  body[data-drag] .ears,
+  body[data-drag] .tail,
+  body[data-drag] .halo,
+  body[data-drag] .leg,
+  body[data-pat-after] .ear,
+  body[data-pat-after] .breath,
+  body[data-pat-after] .heart-after span,
+  .prop-read-line,
+  .prop-page-corner,
+  .prop-cursor,
+  .prop-web-spin,
+  .prop-mcp-glow,
+  .prop-agent,
+  .prop-check {
+    animation: none !important;
+  }
+}
+
+body[data-motion="quiet"][data-trans] .pet,
+body[data-motion="quiet"][data-trans] .act-head,
+body[data-motion="quiet"][data-trans] .ears,
+body[data-motion="quiet"][data-trans] .tail,
+body[data-motion="quiet"][data-trans] .halo,
+body[data-motion="quiet"][data-trans] .ka-stage,
+body[data-motion="quiet"][data-arrive="1"] .act-head,
+body[data-motion="quiet"][data-arrive="1"] .ear,
+body[data-motion="quiet"][data-arrive="1"] .halo,
+body[data-motion="quiet"][data-arrive="1"] .ka-stage,
+body[data-motion="quiet"][data-ack="1"] .halo,
+body[data-motion="quiet"][data-ack="1"] .tail,
+body[data-motion="quiet"][data-ack="1"] .ka-stage,
+body[data-motion="quiet"][data-state="running"][data-activity="read"] .eyes,
+body[data-motion="quiet"][data-drag] .pet,
+body[data-motion="quiet"][data-drag] .act-head,
+body[data-motion="quiet"][data-drag] .ears,
+body[data-motion="quiet"][data-drag] .tail,
+body[data-motion="quiet"][data-drag] .halo,
+body[data-motion="quiet"][data-drag] .leg,
+body[data-motion="quiet"][data-pat-after] .ear,
+body[data-motion="quiet"][data-pat-after] .breath,
+body[data-motion="quiet"][data-pat-after] .heart-after span,
+body[data-motion="quiet"] .prop-read-line,
+body[data-motion="quiet"] .prop-page-corner,
+body[data-motion="quiet"] .prop-cursor,
+body[data-motion="quiet"] .prop-web-spin,
+body[data-motion="quiet"] .prop-mcp-glow,
+body[data-motion="quiet"] .prop-agent,
+body[data-motion="quiet"] .prop-check {
+  animation: none !important;
 }

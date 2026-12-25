@@ -34,6 +34,7 @@ description: Notify the local "噼里啪啦 / aipets" Chrome extension about AI 
 - 首次被引用时立即上报一次 `running`（无具体任务时上报 `idle`），此后随上述状态变化自动推进。
 - 同一次任务从开始到结束复用同一个 `taskId`，使各状态在扩展端串成同一条任务历史。
 - 不要因为「用户没有明确要求通知」而跳过：引用即启用，状态变化即上报，完全是自动行为。
+- 能判断出「具体在干什么」时，顺手带上 `activity`（见下方 `activity` 说明）；判断不了就不传，保持默认表现。
 
 ### 必须照做的执行清单（最容易出错的地方）
 
@@ -63,6 +64,25 @@ description: Notify the local "噼里啪啦 / aipets" Chrome extension about AI 
 | `error` | 任务失败 | 失败动画和失败提示音 |
 
 豆包、Work Buddy 在思考或执行阶段应上报 `thinking` 或 `running`，不要使用 `waiting`。
+
+### activity：具体在干什么（可选）
+
+主状态表达「在哪个阶段」，`activity` 进一步告诉宠物「具体在干嘛」，宠物会换对应姿态、道具和气泡文案；**不传时行为与原来完全一致**。建议按场景传：
+
+| 场景 | state | activity |
+|---|---|---|
+| 开始分析、规划思路 | `thinking` | `plan` |
+| 正在读文件、查资料、看代码 | `running` | `read` |
+| 写代码、改文档、生成内容 | `running` | `write` |
+| 跑命令、执行脚本、部署 | `running` | `command` |
+| 搜索、查网页、调研 | `running` | `web` |
+| 调用 MCP / 外部工具 | `running` | `mcp` |
+| 分派子任务 / 多步并行 | `running` | `subagent` |
+| 等用户确认、提问、等授权 | `waiting` | `ask` / `permission` |
+| 等用户审阅文档或方案 | `waiting` | `review` |
+| 任务完成 | `success` | `done` |
+
+允许值：`session / plan / read / write / command / web / subagent / mcp / ask / permission / review / compact / task / done / bye`，传其他值脚本会报错（退出码 1）。
 
 ## 状态映射建议
 
@@ -144,6 +164,7 @@ Content-Type: application/json; charset=utf-8
   "title": "当前任务标题",
   "message": "正在生成单元测试",
   "progress": 0.4,
+  "activity": "write",
   "ts": 1796500000
 }
 ```
@@ -242,12 +263,12 @@ Content-Type: application/json; charset=utf-8
 python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" --state running --title "任务标题" --message "说明" --task-id-file "$env:USERPROFILE\.aipets\current_task"
 ```
 
-参数：`--state`（也可直接写位置参数，如 `notify.py running`）、`--title`、`--message`、`--label`（3~5 字来源名，如「豆包」「伙伴」）、`--progress 0~1`（仅 running 有意义）、`--source`、`--task-id`、`--task-id-file`、`--port`、`--token`、`--dry-run`。
-退出码：`0` 成功，`1` 参数错误，`2` token 无效（401），`3` 本机桥连不上。
+参数：`--state`（也可直接写位置参数，如 `notify.py running`）、`--title`、`--message`、`--label`（3~5 字来源名，如「豆包」「伙伴」）、`--progress 0~1`（仅 running 有意义）、`--activity`（可选子状态，如 `read` / `write` / `command` / `done`）、`--source`、`--task-id`、`--task-id-file`、`--port`、`--token`、`--dry-run`。
+退出码：`0` 成功，`1` 参数错误（含 `activity` 非法值），`2` token 无效（401），`3` 本机桥连不上。
 
 最短写法（推荐日常用，少打字就少漏报）：
 
 ```powershell
-python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" running --title "任务标题"
-python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" success --title "任务标题"
+python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" running --title "任务标题" --activity read
+python "C:\Users\EDY\AppData\Local\Doubao\User Data\Default\.doubao\agent_mode\workspace\.user_skills\aipets-notify\scripts\notify.py" success --title "任务标题" --activity done
 ```

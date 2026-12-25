@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>噼里啪啦 · 二期动效 Demo</title>
+  <title>噼里啪啦 · 动效 Demo（P0–P2）</title>
   <style>
     :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
     body {
@@ -63,8 +63,8 @@
   </style>
 </head>
 <body>
-  <h1>噼里啪啦 · 二期动效 Demo</h1>
-  <p class="sub">眼神跟随鼠标 / 随机眨眼 / 待机小动作 / 打瞌睡 / 尺寸 100%–300% 连续可调 / 情绪叠加 / 分区摸头 / 状态过渡 / 时间感知 / 成就配饰 / 进度环 / 任务道具 / 两套皮肤</p>
+  <h1>噼里啪啦 · 动效 Demo（P0–P2）</h1>
+  <p class="sub">眼神跟随 / 随机眨眼 / 待机小动作与坐姿 / 呼吸随机 / 打瞌睡 / 尺寸 100%–300% / 情绪×时段 / 分区摸头与余韵 / 状态过渡与收尾 / 时间感知 / 配饰 / 进度环 / activity 道具微动 / 拖拽物理 / 两套皮肤</p>
 
   <div class="wrap">
     <div class="stage">
@@ -82,6 +82,58 @@
           <button data-state="success">完成</button>
           <button data-state="error">失败</button>
         </div>
+      </div>
+
+      <div class="group">
+        <h2>activity 子状态（具体在干什么）</h2>
+        <div class="row" id="activities">
+          <button data-activity="read">读文件</button>
+          <button data-activity="write">写代码</button>
+          <button data-activity="command">跑命令</button>
+          <button data-activity="web">查资料</button>
+          <button data-activity="mcp">调 MCP</button>
+          <button data-activity="subagent">子代理</button>
+          <button data-activity="ask">问你</button>
+          <button data-activity="review">审阅</button>
+          <button data-activity="compact">整理记忆</button>
+          <button data-activity="session">会话开始</button>
+          <button data-activity="done">搞定</button>
+          <button data-activity="bye">收工</button>
+        </div>
+        <p class="note">对应真实 Hook / aipets-notify 上报的 activity：读书时眼睛扫行、书页偶尔翻一下；终端光标闪；地球慢转；芯片呼吸发光；双头像轮流蹦；审阅点头；整理记忆会收起键盘。</p>
+      </div>
+
+      <div class="group">
+        <h2>待机姿态与呼吸（P2）</h2>
+        <div class="row" id="idlePoses">
+          <button data-idle-pose="auto" class="on">自动</button>
+          <button data-idle-pose="perk">端正</button>
+          <button data-idle-pose="slouch">瘫一点</button>
+          <button data-idle-pose="lean">歪着靠</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnBreath">换一口气</button>
+          <button id="btnBreathRandom" class="on">呼吸随机：开</button>
+        </div>
+        <p class="note">真实运行时每呼完一口气换一个速度（约 ±10%），待机每 10~16 秒自动换个坐姿；安静档只呼吸眨眼，不改坐姿。当前呼吸倍率：<span id="breathValue" style="color:#f6a35c">1.00×</span></p>
+      </div>
+
+      <div class="group">
+        <h2>拖拽物理 & 反馈（P1/P2）</h2>
+        <div class="row" id="drags">
+          <button data-drag="lift">拎起悬空</button>
+          <button data-drag="left">左倾拖动</button>
+          <button data-drag="right">右倾拖动</button>
+          <button data-drag="drop">松手落地</button>
+          <button data-drag="dizzy">快甩晕乎</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnArrive">激灵一下</button>
+          <button id="btnAck">心跳反馈</button>
+          <button id="btnSettleOk">成功→待机</button>
+          <button id="btnSettleErr">失败→待机</button>
+        </div>
+        <p class="note">拖拽按钮模拟真实拖窗：拎起悬空 170ms 后再倾斜，松手压扁回弹，快甩左右晃两下。「激灵」是待机接到新任务时竖耳抬头；「心跳」是同一任务重复上报时的光环轻亮；收尾按钮演示 success 轻轻落地 / error 先探头再站直。摸头「连摸三下」结束后会补一小口喘气，摸完停 1 秒左右还有延迟爱心和耳朵回落。</p>
       </div>
 
       <div class="group">
@@ -135,6 +187,11 @@
           <button id="btnFatigueLong">喘久一点</button>
         </div>
         <div class="row" style="margin-top:8px">
+          <button data-act="curious">歪头好奇</button>
+          <button data-act="tiptoe">踮脚</button>
+          <button data-act="chase">追尾巴</button>
+        </div>
+        <div class="row" style="margin-top:8px">
           <button id="btnDrink">喝水</button>
           <button id="btnGaze">远眺</button>
           <button id="btnLeave">收工</button>
@@ -175,7 +232,7 @@
           <button data-hour="19">黄昏</button>
           <button data-hour="23">夜里</button>
         </div>
-        <p class="note">真实运行会按系统时间自动切；夜里色调偏冷、眨眼更慢、也更容易犯困。</p>
+        <p class="note">真实运行会按系统时间自动切；夜里色调偏冷、眨眼更慢、也更容易犯困。情绪会跟着时段变样：清晨开心更亮、待机更容易好奇；黄昏更容易犯困；夜里开心光晕偏冷、腮红收一点，低落更暗。</p>
       </div>
 
       <div class="group">
@@ -263,6 +320,96 @@
     bindGroup('#motions', 'motion', 'motion');
     bindGroup('#skins', 'skin', 'skin');
     bindGroup('#moods', 'mood', 'mood');
+
+    /* activity 子状态：按动作挑一个合适的主状态，再带上 activity */
+    const ACTIVITY_STATE = {
+      read: 'running', write: 'running', command: 'running', web: 'running',
+      mcp: 'running', subagent: 'running', compact: 'running',
+      ask: 'waiting', permission: 'waiting', review: 'waiting',
+      session: 'idle', bye: 'idle', done: 'success'
+    };
+    document.querySelectorAll('#activities [data-activity]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#activities button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        const activity = button.dataset.activity;
+        const state = ACTIVITY_STATE[activity] || 'running';
+        post({ state, activity });
+        document.querySelector('#states').querySelectorAll('button').forEach((item) => {
+          item.classList.toggle('on', item.dataset.state === state);
+        });
+      });
+    });
+
+    /* 待机坐姿：手动钉住看细节，选「自动」交还随机 */
+    document.querySelectorAll('#idlePoses [data-idle-pose]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelectorAll('#idlePoses button').forEach((item) => item.classList.remove('on'));
+        button.classList.add('on');
+        post({ state: 'idle', idlePose: button.dataset.idlePose });
+        document.querySelector('#states').querySelectorAll('button').forEach((item) => {
+          item.classList.toggle('on', item.dataset.state === 'idle');
+        });
+      });
+    });
+
+    /* 呼吸：重掷一次倍率 / 开关随机 */
+    const breathValue = document.querySelector('#breathValue');
+    document.querySelector('#btnBreath').addEventListener('click', () => post({ breath: 'reroll' }));
+    const btnBreathRandom = document.querySelector('#btnBreathRandom');
+    let breathRandomOn = true;
+    btnBreathRandom.addEventListener('click', () => {
+      breathRandomOn = !breathRandomOn;
+      btnBreathRandom.classList.toggle('on', breathRandomOn);
+      btnBreathRandom.textContent = `呼吸随机：${breathRandomOn ? '开' : '关'}`;
+      post({ breathRandom: breathRandomOn });
+    });
+
+    /* 拖拽物理：模拟真实窗口拖拽的起、动、落 */
+    document.querySelectorAll('#drags [data-drag]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const kind = button.dataset.drag;
+        if (kind === 'lift') {
+          post({ drag: { phase: 'start' } });
+        } else if (kind === 'left') {
+          post({ drag: { phase: 'move', vx: -2.4 } });
+        } else if (kind === 'right') {
+          post({ drag: { phase: 'move', vx: 2.4 } });
+        } else if (kind === 'drop') {
+          post({ drag: { phase: 'end', vx: 0.2 } });
+        } else if (kind === 'dizzy') {
+          post({ drag: { phase: 'start' } });
+          setTimeout(() => post({ drag: { phase: 'move', vx: -2.4 } }), 180);
+          setTimeout(() => post({ drag: { phase: 'end', vx: -2.5 } }), 420);
+        }
+      });
+    });
+
+    /* 激灵 / 心跳 / 收尾 */
+    document.querySelector('#btnArrive').addEventListener('click', () => {
+      post({ state: 'idle' });
+      setTimeout(() => post({ state: 'running', activity: 'write' }), 80);
+    });
+    document.querySelector('#btnAck').addEventListener('click', () => {
+      post({ state: 'running', activity: 'write' });
+      setTimeout(() => post({ ack: true }), 80);
+    });
+    document.querySelector('#btnSettleOk').addEventListener('click', () => {
+      post({ state: 'success' });
+      setTimeout(() => post({ state: 'idle' }), 900);
+    });
+    document.querySelector('#btnSettleErr').addEventListener('click', () => {
+      post({ state: 'error' });
+      setTimeout(() => post({ state: 'idle' }), 900);
+    });
+
+    /* 待机小动作手动触发 */
+    document.querySelectorAll('[data-act]').forEach((button) => {
+      button.addEventListener('click', () => {
+        post({ state: 'idle' });
+        setTimeout(() => post({ act: button.dataset.act, actMs: 1600 }), 60);
+      });
+    });
 
     /* 剑客姿态：钉住某一张立绘看细节，选「自动」交还状态机 */
     document.querySelectorAll('#poses [data-pose]').forEach((button) => {
@@ -381,6 +528,10 @@
     window.addEventListener('message', (event) => {
       const data = event.data;
       if (!data || data.type !== 'aipets-pet') return;
+      if (data.breath) {
+        breathValue.textContent = `${Number(data.breath).toFixed(2)}×`;
+      }
+      if (data.pats === undefined) return;
       const label = data.bond >= 3 ? '黏人' : data.bond >= 2 ? '亲密' : data.bond >= 1 ? '熟悉' : '陌生';
       patCount.textContent = `摸头 ${data.pats} 次 · 亲密度：${label}`;
     });

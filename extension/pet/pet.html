@@ -177,24 +177,25 @@
                   <rect class="kbd-base" x="74.5" y="142.6" width="51" height="13.6" rx="2.6" />
                   <!-- 第一排 -->
                   <rect class="kbd-key" x="77.6" y="144.2" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key kbd-hit kbd-hit-l1" x="85.2" y="144.2" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key" x="85.2" y="144.2" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="92.8" y="144.2" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="100.4" y="144.2" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key kbd-hit kbd-hit-r1" x="108" y="144.2" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key" x="108" y="144.2" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="115.6" y="144.2" width="6.2" height="2.6" rx="0.9" />
                   <!-- 第二排 -->
-                  <rect class="kbd-key kbd-hit kbd-hit-l2" x="77.6" y="147.4" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key" x="85.2" y="147.4" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key kbd-hit kbd-hit-l3" x="92.8" y="147.4" width="6.2" height="2.6" rx="0.9" />
+                  <!-- 只有两只爪子正下方的键帽会亮/下沉：左列第二列、右列第五列，第二排 -->
+                  <rect class="kbd-key" x="77.6" y="147.4" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key kbd-hit kbd-hit-l1" x="85.2" y="147.4" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key" x="92.8" y="147.4" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="100.4" y="147.4" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key kbd-hit kbd-hit-r2" x="108" y="147.4" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key kbd-hit kbd-hit-r1" x="108" y="147.4" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="115.6" y="147.4" width="6.2" height="2.6" rx="0.9" />
                   <!-- 第三排 -->
                   <rect class="kbd-key" x="77.6" y="150.6" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="85.2" y="150.6" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="92.8" y="150.6" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="100.4" y="150.6" width="6.2" height="2.6" rx="0.9" />
-                  <rect class="kbd-key kbd-hit kbd-hit-r3" x="108" y="150.6" width="6.2" height="2.6" rx="0.9" />
+                  <rect class="kbd-key" x="108" y="150.6" width="6.2" height="2.6" rx="0.9" />
                   <rect class="kbd-key" x="115.6" y="150.6" width="6.2" height="2.6" rx="0.9" />
                 </g>
 
@@ -441,6 +442,8 @@
             <g class="prop-body">
               <path class="prop-card" d="M-10.5 -6.8 Q-5.2 -9.4 0 -6.6 Q5.2 -9.4 10.5 -6.8 V5.8 Q5.2 3.2 0 6.2 Q-5.2 3.2 -10.5 5.8 Z" />
               <path class="prop-stroke prop-thin" d="M0 -6.6 V6.2" />
+              <path class="prop-stroke prop-thin prop-read-line" d="M-8.2 -3.6 H-2.8 M-8.2 0 H-3.6 M2.8 -3.6 H8.2 M2.8 0 H6.4" />
+              <path class="prop-page-corner" d="M10.5 -6.8 L10.5 -2 L6.4 -6.2 Z" />
             </g>
           </g>
 
@@ -448,37 +451,45 @@
             <g class="prop-body">
               <rect class="prop-card" x="-11" y="-8.4" width="22" height="16.8" rx="4" />
               <path class="prop-stroke" d="M-6.6 -3.2 L-3 -0.2 L-6.6 2.8" />
-              <path class="prop-stroke" d="M-0.2 2.8 H6" />
+              <path class="prop-stroke" d="M-0.2 2.8 H4.2" />
+              <rect class="prop-cursor" x="5" y="-1.4" width="3.4" height="4.6" rx="0.9" />
             </g>
           </g>
 
           <g class="prop prop-web" transform="translate(166 86)">
             <g class="prop-body">
               <circle class="prop-card" cx="0" cy="0" r="9.2" />
-              <ellipse class="prop-stroke prop-thin" cx="0" cy="0" rx="4.2" ry="9.2" />
-              <path class="prop-stroke prop-thin" d="M-9.2 0 H9.2" />
+              <g class="prop-web-spin">
+                <ellipse class="prop-stroke prop-thin" cx="0" cy="0" rx="4.2" ry="9.2" />
+                <path class="prop-stroke prop-thin" d="M-9.2 0 H9.2" />
+              </g>
             </g>
           </g>
 
           <g class="prop prop-mcp" transform="translate(166 86)">
             <g class="prop-body">
+              <circle class="prop-mcp-glow" cx="0" cy="0" r="11.5" />
               <rect class="prop-card" x="-8.8" y="-8.8" width="17.6" height="17.6" rx="4.6" />
               <circle class="prop-card" cx="8.8" cy="0" r="3" />
-              <circle class="prop-dot" cx="-3.2" cy="-2.6" r="1.4" />
-              <circle class="prop-dot" cx="2.6" cy="-2.6" r="1.4" />
-              <circle class="prop-dot" cx="-3.2" cy="2.6" r="1.4" />
-              <circle class="prop-dot" cx="2.6" cy="2.6" r="1.4" />
+              <circle class="prop-dot prop-mcp-dot" cx="-3.2" cy="-2.6" r="1.4" />
+              <circle class="prop-dot prop-mcp-dot" cx="2.6" cy="-2.6" r="1.4" />
+              <circle class="prop-dot prop-mcp-dot" cx="-3.2" cy="2.6" r="1.4" />
+              <circle class="prop-dot prop-mcp-dot" cx="2.6" cy="2.6" r="1.4" />
             </g>
           </g>
 
           <g class="prop prop-subagent" transform="translate(166 86)">
             <g class="prop-body">
-              <circle class="prop-card" cx="-3.6" cy="-1.4" r="6.2" />
-              <circle class="prop-card" cx="4.6" cy="1.6" r="5.4" />
-              <circle class="prop-dot" cx="-5.6" cy="-2.8" r="0.9" />
-              <circle class="prop-dot" cx="-1.6" cy="-2.8" r="0.9" />
-              <circle class="prop-dot" cx="3" cy="0.2" r="0.9" />
-              <circle class="prop-dot" cx="6.4" cy="0.2" r="0.9" />
+              <g class="prop-agent prop-agent-a">
+                <circle class="prop-card" cx="-3.6" cy="-1.4" r="6.2" />
+                <circle class="prop-dot" cx="-5.6" cy="-2.8" r="0.9" />
+                <circle class="prop-dot" cx="-1.6" cy="-2.8" r="0.9" />
+              </g>
+              <g class="prop-agent prop-agent-b">
+                <circle class="prop-card" cx="4.6" cy="1.6" r="5.4" />
+                <circle class="prop-dot" cx="3" cy="0.2" r="0.9" />
+                <circle class="prop-dot" cx="6.4" cy="0.2" r="0.9" />
+              </g>
             </g>
           </g>
 
@@ -486,7 +497,7 @@
             <g class="prop-body">
               <rect class="prop-card" x="-7.6" y="-9.4" width="15.2" height="18.8" rx="3.2" />
               <path class="prop-stroke prop-thin" d="M-3.8 -4.2 H3.8 M-3.8 -0.6 H1.6" />
-              <path class="prop-stroke" d="M-3.8 3.6 L-1.2 6.2 L4 1" />
+              <path class="prop-stroke prop-check" d="M-3.8 3.6 L-1.2 6.2 L4 1" />
             </g>
           </g>
         </g>
@@ -495,6 +506,7 @@
       <!-- 摸头热区与爱心 -->
       <div class="pat-zone" id="patZone" title="摸摸头"></div>
       <div class="hearts" aria-hidden="true"><span>♥</span><span>♥</span><span>♥</span></div>
+      <div class="heart-after" aria-hidden="true"><span>♥</span></div>
 
       <div id="sign" class="sign">待机中</div>
       <div id="sourceTag" class="source-tag" aria-live="polite"></div>

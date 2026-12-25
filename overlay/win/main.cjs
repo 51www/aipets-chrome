@@ -50,6 +50,8 @@ let pendingProgress = null;
 let pendingProp = '';
 let clickThrough = false;
 let lastHudRaw = '';
+// 拖拽物理：从窗口位移估算水平速度，推给渲染层做悬空/倾斜/落地/晕乎
+const dragWatch = { lastX: null, lastY: null, lastT: 0, lastVx: 0, lastVy: 0, active: false, endTimer: null, skipUntil: 0 };
 
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -92,6 +94,8 @@ function debounce(fn, wait) {
     timer = setTimeout(() => fn(...args), wait);
   };
 }
+
+const savePositionDebounced = debounce(savePosition, 350);
 
 function debugLog(...args) {
   if (!process.env.AIPETS_DEBUG) return;
@@ -168,12 +172,64 @@ function createWindow() {
     debugLog('bounds', JSON.stringify(win.getBounds()));
   });
 
-  win.on('move', debounce(savePosition, 350));
+  win.on('move', () => {
+    handleWinMove();
+    savePositionDebounced();
+  });
   win.on('closed', () => {
     stopHoverWatch();
     stopCursorWatch();
+    clearTimeout(dragWatch.endTimer);
+    dragWatch.endTimer = null;
+    dragWatch.active = false;
     win = null;
   });
+}
+
+function pushDrag(phase, vx = 0, vy = 0) {
+  if (!win || win.isDestroyed() || !loaded) return;
+  win.webContents.send('pet:drag', { phase, vx, vy });
+}
+
+function handleWinMove() {
+  if (!win || win.isDestroyed()) return;
+  const now = performance.now();
+  if (now < dragWatch.skipUntil) {
+    dragWatch.lastX = null;
+    dragWatch.lastY = null;
+    return;
+  }
+  const bounds = win.getBounds();
+  if (dragWatch.lastX === null) {
+    dragWatch.lastX = bounds.x;
+    dragWatch.lastY = bounds.y;
+    dragWatch.lastT = now;
+    return;
+  }
+  const dx = bounds.x - dragWatch.lastX;
+  const dy = bounds.y - dragWatch.lastY;
+  if (!dx && !dy) return;
+  const dt = Math.max(8, now - dragWatch.lastT);
+  const vx = dx / dt;
+  const vy = dy / dt;
+  if (!dragWatch.active) {
+    if (Math.hypot(dx, dy) < 1) return;
+    dragWatch.active = true;
+    pushDrag('start', vx, vy);
+  }
+  dragWatch.lastX = bounds.x;
+  dragWatch.lastY = bounds.y;
+  dragWatch.lastT = now;
+  dragWatch.lastVx = vx;
+  dragWatch.lastVy = vy;
+  pushDrag('move', vx, vy);
+  clearTimeout(dragWatch.endTimer);
+  dragWatch.endTimer = setTimeout(() => {
+    dragWatch.active = false;
+    dragWatch.lastX = null;
+    dragWatch.lastY = null;
+    pushDrag('end', dragWatch.lastVx, dragWatch.lastVy);
+  }, 140);
 }
 
 function applyState(state, label, progress = null, prop = '') {
@@ -338,6 +394,10 @@ function setWindowSize(value) {
     Math.max(area.y, area.y + area.height - height)
   );
 
+  // 窗口尺寸变化也会触发 move，别让等比缩放被当成拖拽
+  dragWatch.skipUntil = performance.now() + 400;
+  dragWatch.lastX = null;
+  dragWatch.lastY = null;
   win.setBounds({ x, y, width, height });
   savePosition();
   debugLog('size', size, JSON.stringify({ width, height }));

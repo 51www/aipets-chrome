@@ -191,11 +191,24 @@ function applyMotion(next) {
   if (window.KnightWarp) window.KnightWarp.setMotion(petMotion);
   scheduleBlink();
   scheduleAct();
+  randomizeBreath(true);
+  if (state === 'idle') scheduleIdlePose();
 }
 
 /* ---------- 眼神跟随 ---------- */
 
 let lastPoint = null;
+let lookRestTimer = null;
+const LOOK_REST_MS = 4000;
+
+function restLook() {
+  lookRestTimer = null;
+  root.style.setProperty('--look-x', '0px');
+  root.style.setProperty('--look-y', '0px');
+  root.style.setProperty('--look-tilt', '0deg');
+  root.dataset.look = 'rest';
+  lastPoint = null;
+}
 
 function setLook(clientX, clientY) {
   if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
@@ -213,14 +226,20 @@ function setLook(clientX, clientY) {
   root.style.setProperty('--look-x', `${((dx / dist) * amp).toFixed(2)}px`);
   root.style.setProperty('--look-y', `${((dy / dist) * amp * 0.65).toFixed(2)}px`);
 
-  // 轻微歪头：幅度压在 ±3.6deg，避免抢状态姿态
-  const tilt = Math.max(-3.6, Math.min(3.6, (dx / (rect.width * 0.75)) * 3.6));
+  // 头部只跟一点点（±2°），把"在看哪儿"读出来但不抢状态姿态；夜里反应再收一点
+  const tiltScale = timeSlotName === 'night' ? 0.65 : 1;
+  const tilt = Math.max(-2, Math.min(2, (dx / (rect.width * 0.75)) * 2)) * tiltScale;
   root.style.setProperty('--look-tilt', `${tilt.toFixed(2)}deg`);
+  if (root.dataset.look) delete root.dataset.look;
 
   if (dozing && lastPoint && Math.hypot(clientX - lastPoint.x, clientY - lastPoint.y) > 6) {
     wake('move');
   }
   lastPoint = { x: clientX, y: clientY };
+
+  // 光标停住 4 秒后慢慢回正，不要一直僵着歪头看同一个地方
+  clearTimeout(lookRestTimer);
+  lookRestTimer = setTimeout(restLook, LOOK_REST_MS);
 }
 
 /* ---------- 随机眨眼 ---------- */
@@ -252,10 +271,13 @@ function blinkOnce() {
 const ACTIONS = [
   { name: 'glance', ms: 1520, weight: 4 },
   { name: 'ear', ms: 760, weight: 3 },
+  { name: 'curious', ms: 1400, weight: 2 },
+  { name: 'tiptoe', ms: 1100, weight: 2 },
   { name: 'yawn', ms: 2120, weight: 1 },
   { name: 'stretch', ms: 1920, weight: 1 },
   { name: 'lick', ms: 1620, weight: 1 },
-  { name: 'shake', ms: 920, weight: 1 }
+  { name: 'shake', ms: 920, weight: 1 },
+  { name: 'chase', ms: 1250, weight: 1 }
 ];
 
 let actTimer = null;
@@ -278,7 +300,7 @@ function scheduleAct() {
 }
 
 function maybeAct() {
-  if (dozing || state !== 'idle' || document.hidden) return;
+  if (dozing || dragging || state !== 'idle' || document.hidden) return;
   const pool = ACTIONS.filter((item) => item.name !== lastAct);
   const total = pool.reduce((sum, item) => sum + item.weight, 0);
   let roll = Math.random() * total;
@@ -346,6 +368,8 @@ try {
 }
 let lastPatAt = 0;
 let patTimer = null;
+let patAfterTimer = null;
+let dragging = false;
 
 // 摸头攒够次数解锁配饰（只记进度，不自动戴）
 const ACC_UNLOCKS = [
@@ -455,6 +479,8 @@ function pat(zone = 'face') {
   const comboHit = patTimes.length >= 3;
   if (comboHit) patTimes = [];
 
+  clearTimeout(patAfterTimer);
+  delete root.dataset.patAfter;
   root.classList.remove('is-patted', 'pat-left', 'pat-right', 'pat-combo');
   void root.offsetWidth;
   if (zone === 'left') root.classList.add('pat-left');
@@ -465,14 +491,28 @@ function pat(zone = 'face') {
   clearTimeout(patTimer);
   patTimer = setTimeout(() => {
     root.classList.remove('is-patted', 'pat-left', 'pat-right');
+    // 余韵：耳朵慢半拍回落 + 延迟冒一颗爱心
+    setPatAfter('1');
   }, 1150);
 
   clearTimeout(comboTimer);
   if (comboHit) {
-    comboTimer = setTimeout(() => root.classList.remove('pat-combo'), 1500);
+    comboTimer = setTimeout(() => {
+      root.classList.remove('pat-combo');
+      // 连击后再补一小口喘气
+      setPatAfter('breathe');
+    }, 1500);
   }
 
   window.parent?.postMessage?.({ type: 'aipets-pet', pats, bond: bondLevel(), zone, combo: comboHit }, '*');
+}
+
+function setPatAfter(kind) {
+  clearTimeout(patAfterTimer);
+  root.dataset.patAfter = kind;
+  patAfterTimer = setTimeout(() => {
+    if (root.dataset.patAfter === kind) delete root.dataset.patAfter;
+  }, kind === 'breathe' ? 860 : 760);
 }
 
 /* ---------- 打瞌睡 / 惊醒 ---------- */
@@ -484,7 +524,7 @@ let dozeTimer = null;
 function checkDoze() {
   clearInterval(dozeTimer);
   dozeTimer = setInterval(() => {
-    if (dozing || state !== 'idle' || document.hidden) return;
+    if (dragging || dozing || state !== 'idle' || document.hidden) return;
     const limit = MOTION[petMotion].doze * nightFactor();
     if (Date.now() - idleSince < limit) return;
     doze();
@@ -494,6 +534,7 @@ function checkDoze() {
 function doze() {
   if (dozing) return;
   dozing = true;
+  resetIdlePose();
   if (root.dataset.act) delete root.dataset.act;
   root.dataset.dozing = '1';
   applyPose();
@@ -506,6 +547,7 @@ function wake(reason = 'state') {
   delete root.dataset.dozing;
   applyPose();
   idleSince = Date.now();
+  scheduleIdlePose();
   if (sign) sign.textContent = STATE_COPY[state]?.sign || '待机中';
   if (reason === 'move' || reason === 'click') playAct('wake', 820);
   setMood('curious', 3500);
@@ -678,7 +720,11 @@ function baselineMood() {
   if (dozing) return 'sleepy';
   if (state === 'waiting') return 'curious';
   if (state === 'thinking' || state === 'running') return 'neutral';
-  if (state === 'idle' && Date.now() - idleSince > (timeSlotName === 'night' ? 20000 : 45000)) return 'sleepy';
+  const idleFor = Date.now() - idleSince;
+  // 时段影响底噪：清晨更精神容易好奇，黄昏比白天更早犯困，夜里最快
+  const sleepyAfter = timeSlotName === 'night' ? 20000 : timeSlotName === 'dusk' ? 32000 : 45000;
+  if (state === 'idle' && idleFor > sleepyAfter) return 'sleepy';
+  if (state === 'idle' && timeSlotName === 'dawn' && idleFor > 16000) return 'curious';
   if (bondLevel() >= 2) return 'happy';
   return 'neutral';
 }
@@ -694,6 +740,105 @@ function startMood() {
   moodUntil = 0;
   applyMood(baselineMood());
   moodTimer = setInterval(refreshMood, 1000);
+}
+
+/* ---------- P2：呼吸节奏随机化 ----------
+   每呼完一口气换一个速度（约 ±12%），避免待机呼吸像节拍器；
+   三档强度幅度不同，系统减弱动态 / 关闭随机时固定 1。 */
+const breathEl = document.querySelector('.breath');
+let breathScale = 1;
+let breathRandom = true;
+
+// 只调整这几条呼吸相关动画的播放速率；改 playbackRate 不会像改 duration / delay
+// 那样让正在播放的动画跳到新相位，避免每呼一口气就“抽”一下。
+const BREATH_ANIM_NAMES = new Set([
+  'breathe', 'meditate', 'work-bob', 'sway', 'sob', 'doze-breathe',
+  'head-lag', 'belly-lag', 'ear-sway-l', 'ear-sway-r'
+]);
+const BREATH_RATE_SELECTORS = ['.breath', '.head', '.belly', '.belly-shade', '.ear.left', '.ear.right'];
+
+function syncBreathRate() {
+  for (const sel of BREATH_RATE_SELECTORS) {
+    for (const el of document.querySelectorAll(sel)) {
+      if (typeof el.getAnimations !== 'function') continue;
+      for (const anim of el.getAnimations()) {
+        if (!BREATH_ANIM_NAMES.has(anim.animationName)) continue;
+        try {
+          anim.playbackRate = breathScale;
+        } catch {
+        }
+      }
+    }
+  }
+}
+
+function randomizeBreath(force = false) {
+  if (reduceMotion || !breathRandom) {
+    if (breathScale !== 1 || force) {
+      breathScale = 1;
+      root.style.setProperty('--breath-mult', '1');
+      syncBreathRate();
+    }
+    return breathScale;
+  }
+  const base = petMotion === 'lively' ? 0.84 : petMotion === 'quiet' ? 0.94 : 0.88;
+  const span = petMotion === 'lively' ? 0.38 : petMotion === 'quiet' ? 0.12 : 0.26;
+  let next = base + Math.random() * span;
+  if (!force && Math.abs(next - breathScale) < 0.045) {
+    next = base + Math.random() * span;
+  }
+  breathScale = Math.round(next * 1000) / 1000;
+  root.style.setProperty('--breath-mult', String(breathScale));
+  syncBreathRate();
+  try {
+    window.parent?.postMessage?.({ type: 'aipets-pet', breath: breathScale }, '*');
+  } catch {
+  }
+  return breathScale;
+}
+
+breathEl?.addEventListener('animationiteration', () => randomizeBreath());
+
+/* ---------- P2：水豚待机坐姿变化 ----------
+   待机时每隔十几秒换个坐姿：端正 / 瘫一点 / 歪着靠，偶尔回正。
+   只动 .pose 的整身 transform，不抢头部/尾巴和待机小动作。 */
+const IDLE_POSTURES = ['slouch', 'lean', 'perk'];
+let idlePoseTimer = null;
+let idlePosture = '';
+let idlePoseManual = false;
+
+function applyIdlePose(name) {
+  idlePosture = name || '';
+  if (idlePosture) root.dataset.idlePose = idlePosture;
+  else delete root.dataset.idlePose;
+}
+
+function stopIdlePoseTimer() {
+  clearTimeout(idlePoseTimer);
+  idlePoseTimer = null;
+}
+
+function scheduleIdlePose() {
+  stopIdlePoseTimer();
+  if (idlePoseManual || reduceMotion || petMotion === 'quiet') return;
+  if (state !== 'idle' || dozing || activity || dragging) return;
+  const range = petMotion === 'lively' ? [6500, 11000] : [10000, 16000];
+  const wait = range[0] + Math.random() * (range[1] - range[0]);
+  idlePoseTimer = setTimeout(() => {
+    if (state !== 'idle' || dozing || activity || dragging) return;
+    let next = '';
+    if (Math.random() > 0.25) {
+      const pool = IDLE_POSTURES.filter((item) => item !== idlePosture);
+      next = pool[Math.floor(Math.random() * pool.length)];
+    }
+    applyIdlePose(next);
+    scheduleIdlePose();
+  }, wait);
+}
+
+function resetIdlePose() {
+  stopIdlePoseTimer();
+  applyIdlePose('');
 }
 
 /* ---------- 来源标签：等待 / 成功 / 失败时显示 3~5 个字，标出是哪个智能体在调用 ---------- */
@@ -846,16 +991,49 @@ function setProp(kind, force = false) {
   }
 }
 
-function playTransition(next) {
+function playTransition(next, prev = '') {
   const kind = TRANSITIONS[next];
   if (!kind || !booted) return;
   delete root.dataset.trans;
+  if (prev) root.dataset.from = prev;
+  else delete root.dataset.from;
   void root.offsetWidth;
   root.dataset.trans = kind;
   clearTimeout(transTimer);
   transTimer = setTimeout(() => {
-    if (root.dataset.trans === kind) delete root.dataset.trans;
-  }, 620);
+    if (root.dataset.trans === kind) {
+      delete root.dataset.trans;
+      if (root.dataset.from === prev) delete root.dataset.from;
+    }
+  }, 680);
+}
+
+/* 任务到来 / 重复心跳的轻量反馈：只管小范围，不打断状态过渡 */
+let arriveTimer = null;
+let ackTimer = null;
+let lastAckAt = 0;
+
+function playArrive() {
+  if (reduceMotion) return;
+  delete root.dataset.arrive;
+  void root.offsetWidth;
+  root.dataset.arrive = '1';
+  clearTimeout(arriveTimer);
+  arriveTimer = setTimeout(() => {
+    if (root.dataset.arrive === '1') delete root.dataset.arrive;
+  }, 740);
+}
+
+function playAck() {
+  if (reduceMotion) return;
+  lastAckAt = Date.now();
+  delete root.dataset.ack;
+  void root.offsetWidth;
+  root.dataset.ack = '1';
+  clearTimeout(ackTimer);
+  ackTimer = setTimeout(() => {
+    if (root.dataset.ack === '1') delete root.dataset.ack;
+  }, 640);
 }
 
 function setState(next, options = {}) {
@@ -867,9 +1045,11 @@ function setState(next, options = {}) {
   }
 
   // activity 子状态：可选，未知值直接忽略；不带就清空，避免粘在上一个动作上
+  const prevActivity = activity;
   const nextActivity = typeof options?.activity === 'string' && ACTIVITIES.has(options.activity)
     ? options.activity
     : '';
+  const activityChanged = nextActivity !== prevActivity;
   activity = nextActivity;
   if (activityTimer) {
     clearTimeout(activityTimer);
@@ -945,7 +1125,14 @@ function setState(next, options = {}) {
 
   onStateChange();
 
-  if (prev !== state) playTransition(state);
+  if (prev !== state) {
+    // 从非工作态切到思考/执行 = 新任务到来：先激灵一下，再走状态过渡
+    if (!BUSY_STATES.has(prev) && BUSY_STATES.has(state)) playArrive();
+    playTransition(state, prev);
+  } else if (BUSY_STATES.has(state) && (activityChanged || Date.now() - lastAckAt > 2500)) {
+    // 同一任务的重复 running 心跳 / 同一状态换了 activity：不重播入场过渡，只亮一下光环、尾巴摇快
+    playAck();
+  }
 
   if (state === 'success') setMood('happy', 9000);
   else if (state === 'error') setMood('down', 8000);
@@ -958,8 +1145,14 @@ function onStateChange() {
   dwellLocked = false;
   lastPoint = null;
   if (root.dataset.act) delete root.dataset.act;
+  if (state === 'idle' && !activity) scheduleIdlePose();
+  else resetIdlePose();
   tickDwell();
   wake('state');
+  // 状态切换会重建 CSS 动画（idle/thinking/running/waiting/error/dozing 各有节奏），
+  // 新动画默认 playbackRate=1，这里马上按当前呼吸倍率同步，下一帧再兜一次。
+  syncBreathRate();
+  requestAnimationFrame(syncBreathRate);
 }
 
 /* ---------- 粒子：烟花 / 脚底尘土 ---------- */
@@ -1250,7 +1443,8 @@ async function load() {
       setState(statusResponse.state, {
         label: statusResponse.label,
         progress: statusResponse.progress,
-        prop: statusResponse.prop
+        prop: statusResponse.prop,
+        activity: statusResponse.activity
       });
       if (connectionText) connectionText.textContent = statusResponse.connected ? '已连接' : '未连接';
       if (statusResponse.hud) window.setToolHud(statusResponse.hud);
@@ -1314,34 +1508,112 @@ if (chromeApi) {
   });
 }
 
+/* ---------- 拖拽物理反馈：拎起悬空、按速度倾斜、落地压扁、快甩晕乎 ---------- */
+const DRAG_TILT_MAX = 6;
+const DRAG_TILT_FACTOR = 2.2;
+const DRAG_DIZZY_VX = 1.6;
+const DRAG_LIFT_MS = 170;
+let dragTimer = null;
+let dragLiftTimer = null;
+let dragStartedAt = 0;
+
+function scheduleDragMove() {
+  if (root.dataset.drag !== 'lift') return;
+  const wait = Math.max(0, DRAG_LIFT_MS - (performance.now() - dragStartedAt));
+  clearTimeout(dragLiftTimer);
+  dragLiftTimer = setTimeout(() => {
+    if (dragging && root.dataset.drag === 'lift') root.dataset.drag = 'move';
+  }, wait);
+}
+
+function handleDrag(info) {
+  if (!info || typeof info !== 'object') return;
+  const phase = info.phase;
+  if (phase === 'start') {
+    dragging = true;
+    dragStartedAt = performance.now();
+    clearTimeout(dragTimer);
+    clearTimeout(dragLiftTimer);
+    resetIdlePose();
+    if (root.dataset.act) delete root.dataset.act;
+    root.style.setProperty('--drag-tilt', '0deg');
+    root.dataset.drag = 'lift';
+    return;
+  }
+  if (phase === 'move') {
+    if (!dragging) {
+      dragging = true;
+      dragStartedAt = performance.now();
+      if (root.dataset.act) delete root.dataset.act;
+      root.dataset.drag = 'lift';
+    }
+    const vx = Number(info.vx) || 0;
+    const tilt = Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, -vx * DRAG_TILT_FACTOR));
+    root.style.setProperty('--drag-tilt', `${tilt.toFixed(2)}deg`);
+    if (root.dataset.drag === 'lift') scheduleDragMove();
+    else if (root.dataset.drag !== 'move') root.dataset.drag = 'move';
+    return;
+  }
+  if (phase === 'end') {
+    const wasActive = dragging || Boolean(root.dataset.drag);
+    dragging = false;
+    clearTimeout(dragLiftTimer);
+    const vx = Number(info.vx) || 0;
+    const dizzy = Math.abs(vx) >= DRAG_DIZZY_VX;
+    root.style.setProperty('--drag-tilt', '0deg');
+    if (!wasActive) return;
+    clearTimeout(dragTimer);
+    delete root.dataset.drag;
+    void root.offsetWidth;
+    root.dataset.drag = dizzy ? 'dizzy' : 'drop';
+    dragTimer = setTimeout(() => {
+      if (root.dataset.drag) delete root.dataset.drag;
+      if (state === 'idle') scheduleIdlePose();
+    }, dizzy ? 1050 : 500);
+  }
+}
+
+window.aipetsOverlay?.onDrag?.(handleDrag);
+window.setPetDrag = handleDrag;
+
 /* macOS WKWebView 壳没有 app-region，改由脚本把拖拽位移转发给原生窗口 */
 const nativeShell = window.webkit?.messageHandlers?.pet;
 if (nativeShell) {
-  let dragging = false;
+  let nativeDragging = false;
   let lastX = 0;
   let lastY = 0;
+  let lastT = 0;
+  let lastVx = 0;
 
   petEl?.addEventListener('mousedown', (event) => {
     if (event.button !== 0) return;
-    dragging = true;
+    nativeDragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
+    lastT = performance.now();
+    lastVx = 0;
+    handleDrag({ phase: 'start', vx: 0, vy: 0 });
     event.preventDefault();
   });
 
   window.addEventListener('mousemove', (event) => {
-    if (!dragging) return;
-    nativeShell.postMessage({
-      action: 'drag',
-      dx: event.clientX - lastX,
-      dy: event.clientY - lastY
-    });
+    if (!nativeDragging) return;
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    const now = performance.now();
+    const dt = Math.max(8, now - lastT);
+    lastVx = dx / dt;
+    nativeShell.postMessage({ action: 'drag', dx, dy });
+    handleDrag({ phase: 'move', vx: lastVx, vy: dy / dt });
     lastX = event.clientX;
     lastY = event.clientY;
+    lastT = now;
   });
 
   window.addEventListener('mouseup', () => {
-    dragging = false;
+    if (!nativeDragging) return;
+    nativeDragging = false;
+    handleDrag({ phase: 'end', vx: lastVx, vy: 0 });
   });
 }
 
@@ -1568,6 +1840,24 @@ window.setPetProgress = (value) => setProgress(value);
 window.setPetProp = (kind) => setProp(kind, false);
 window.patPet = (zone = 'face') => pat(zone);
 window.setPetTime = (hour) => startTime(Number(hour));
+window.setPetIdlePose = (name) => {
+  if (name === 'auto' || !name) {
+    idlePoseManual = false;
+    applyIdlePose('');
+    scheduleIdlePose();
+    return idlePosture;
+  }
+  idlePoseManual = true;
+  stopIdlePoseTimer();
+  applyIdlePose(String(name));
+  return idlePosture;
+};
+window.setPetBreathRandom = (on) => {
+  breathRandom = Boolean(on);
+  randomizeBreath(true);
+  return breathRandom;
+};
+window.rerollPetBreath = () => randomizeBreath(true);
 window.setPetPats = (value) => {
   pats = Math.max(0, Number(value) || 0);
   applyBond();
@@ -1642,6 +1932,29 @@ window.addEventListener('message', (event) => {
 
   if (data.mood) {
     window.setPetMood(data.mood, data.moodMs || (data.mood === 'neutral' ? 0 : 8000));
+  }
+
+  // P0/P1/P2 演示入口：小动作、拖拽物理、待机坐姿、呼吸重掷
+  if (data.act) {
+    playAct(String(data.act), Number(data.actMs) || 1400);
+  }
+  if (data.drag) {
+    handleDrag(data.drag);
+  }
+  if (data.idlePose) {
+    window.setPetIdlePose(data.idlePose);
+  }
+  if (data.breath === 'reroll') {
+    randomizeBreath(true);
+  }
+  if (typeof data.breathRandom === 'boolean') {
+    window.setPetBreathRandom(data.breathRandom);
+  }
+  if (data.ack) {
+    playAck();
+  }
+  if (data.arrive) {
+    playArrive();
   }
 
   // 配饰：'' / 'none' 全摘，'flower' / 'crown' 戴上

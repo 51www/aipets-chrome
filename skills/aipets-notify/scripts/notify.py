@@ -17,6 +17,13 @@ import urllib.request
 
 CONFIG_PATH = os.path.expanduser("~/.aipets/config.json")
 VALID_STATES = {"idle", "thinking", "running", "waiting", "success", "error"}
+# 可选子状态 activity：说明「具体在干什么」，宠物据此换姿态和道具；不传保持原有表现
+VALID_ACTIVITIES = {
+    "session", "plan",
+    "read", "write", "command", "web", "subagent", "mcp",
+    "ask", "permission", "review",
+    "compact", "task", "done", "bye",
+}
 DEFAULT_MESSAGES = {
     "idle": "已回到待机",
     "thinking": "正在思考",
@@ -90,6 +97,11 @@ def main() -> int:
     parser.add_argument("--title", default="豆包任务", help="任务标题")
     parser.add_argument("--message", default=None, help="提醒正文")
     parser.add_argument("--progress", type=float, default=None, help="进度 0~1，仅 running 有意义")
+    parser.add_argument(
+        "--activity",
+        default=None,
+        help="可选子状态：plan/read/write/command/web/subagent/mcp/ask/permission/review/done 等，不传保持默认姿态",
+    )
     parser.add_argument("--source", default="doubao", help="doubao / workbuddy / cursor / other")
     parser.add_argument(
         "--label",
@@ -110,6 +122,11 @@ def main() -> int:
 
     if args.progress is not None and not 0.0 <= args.progress <= 1.0:
         print(f"progress 必须在 0~1 之间，收到: {args.progress}", file=sys.stderr)
+        return 1
+
+    activity = (args.activity or "").strip().lower()
+    if activity and activity not in VALID_ACTIVITIES:
+        print(f"activity 只能是 {' / '.join(sorted(VALID_ACTIVITIES))}，收到: {activity}", file=sys.stderr)
         return 1
 
     config = load_config()
@@ -134,6 +151,8 @@ def main() -> int:
     }
     if args.progress is not None:
         payload["progress"] = round(args.progress, 3)
+    if activity:
+        payload["activity"] = activity
 
     if args.dry_run:
         print(json.dumps(payload, ensure_ascii=False, indent=2))

@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld('aipetsOverlay', {
   onCursor(callback) {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('pet:cursor', (_event, point) => callback(point));
+  },
+  onDrag(callback) {
+    if (typeof callback !== 'function') return;
+    ipcRenderer.on('pet:drag', (_event, info) => callback(info));
   }
 });
